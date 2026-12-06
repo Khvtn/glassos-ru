@@ -1,3 +1,4 @@
+// GlassOS RU: modified by Khvtn, 2026-12-06. Original GlassOS: Abhishek Kaisar; GPL-3.0.
 import java.util.Properties
 
 plugins {
@@ -30,11 +31,11 @@ android {
     buildToolsVersion = "34.0.0"
 
     defaultConfig {
-        applicationId = "io.github.abhishekkaisar.glassos"
+        applicationId = "io.github.khvtn.glassosru"
         minSdk = 22
         targetSdk = 28
-        versionCode = 3
-        versionName = "1.0.2-beta"
+        versionCode = 1
+        versionName = "0.1.0-ru-beta"
         buildConfigField("String", "TMDB_API_KEY", "\"${tmdbKey.replace("\"", "")}\"")
     }
 
