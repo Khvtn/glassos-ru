@@ -1,10 +1,10 @@
-name: Build
+name: Build GlassOS RU
 
 on:
-  workflow_dispatch :
+  workflow_dispatch:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, feat/russian]
 
 permissions:
   contents: read
@@ -20,8 +20,39 @@ jobs:
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
       - name: Build debug APK and run lint
-        run: ./gradlew assembleDebug lint
+        run: ./gradlew assembleDebug assembleRelease lint
       - uses: actions/upload-artifact@v4
         with:
-          name: glassos-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: glassos-ru-development-apk
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            app/build/outputs/apk/release/app-release-unsigned.apk
+      - name: Enable KVM for the disposable test emulator
+        run: sudo chmod 666 /dev/kvm
+      - name: Install Android TV emulator
+        run: |
+          sdkmanager "emulator" "system-images;android-31;android-tv;x86"
+          echo no | avdmanager create avd --force --name glassos-smoke --package "system-images;android-31;android-tv;x86"
+      - name: Test Russian UI and archive on Android TV
+        timeout-minutes: 12
+        run: |
+          "$ANDROID_HOME/emulator/emulator" -avd glassos-smoke -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect > emulator.log 2>&1 &
+          adb wait-for-device
+          for attempt in $(seq 1 120); do
+            if [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1" ]; then break; fi
+            sleep 2
+          done
+          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1"
+          adb shell input keyevent 82
+          curl --fail --location --output /tmp/GlassOS-upstream.apk https://github.com/AbhishekKaisar/glassos-tv/releases/download/v1.0.2-beta/GlassOS-v1.0.2-beta.apk
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --print-certs /tmp/GlassOS-upstream.apk | grep -qi aa6897ab6e008ceb7d6f30f718f85f8477e737048816f90c5d4839087048ace7
+          adb install /tmp/GlassOS-upstream.apk
+          adb install app/build/outputs/apk/debug/app-debug.apk
+          python3 smoke_test.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: glassos-ru-smoke-results
+          path: |
+            smoke-results/
+            emulator.log
