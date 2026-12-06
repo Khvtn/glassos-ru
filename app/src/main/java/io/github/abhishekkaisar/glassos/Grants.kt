@@ -1,3 +1,4 @@
+// GlassOS RU: modified by Khvtn, 2026-12-06. Original GlassOS: Abhishek Kaisar; GPL-3.0.
 package io.github.abhishekkaisar.glassos
 
 import android.Manifest
@@ -18,20 +19,20 @@ object Grants {
     private fun pkg(ctx: Context) = ctx.packageName
 
     val ALL = listOf(
-        Grant("Usage access", "Comes back after the Home button", { HomeWatcher.hasAccess(it) }) { c ->
+        Grant("Статистика использования", "Возврат после кнопки «Домой»", { HomeWatcher.hasAccess(it) }) { c ->
             listOf("appops set ${pkg(c)} GET_USAGE_STATS allow")
         },
-        Grant("Display over other apps", "Shows the home at once after Home", { canDrawOverlays(it) }) { c ->
+        Grant("Поверх приложений", "Быстрый возврат на главный экран", { canDrawOverlays(it) }) { c ->
             listOf("appops set ${pkg(c)} SYSTEM_ALERT_WINDOW allow")
         },
         // API 26+ (Fire OS 7 and 8) keeps the listener list itself and ignores writes to the secure setting, so it
         // needs `cmd notification allow_listener`. Older versions read the setting, which is appended to, never
         // replaced, so other listeners stay enabled.
-        Grant("Notification access", "Now Playing and Do Not Disturb", { listenerEnabled(it) }) { listOf("LISTENERS") },
-        Grant("Device admin", "Sleep and the sleep timer", { Power.adminActive(it) }, supported = { Power.supported(it) }) { c ->
+        Grant("Доступ к уведомлениям", "Воспроизведение и «Не беспокоить»", { listenerEnabled(it) }) { listOf("LISTENERS") },
+        Grant("Администратор устройства", "Режим сна и таймер", { Power.adminActive(it) }, supported = { Power.supported(it) }) { c ->
             listOf("dpm set-active-admin ${Power.admin(c).flattenToString()}")
         },
-        Grant("Storage", "Your profile photo and own backgrounds", { storage(it) }) { c ->
+        Grant("Доступ к файлам", "Фото профиля и собственные обои", { storage(it) }) { c ->
             listOf("pm grant ${pkg(c)} ${Manifest.permission.READ_EXTERNAL_STORAGE}")
         }
     )

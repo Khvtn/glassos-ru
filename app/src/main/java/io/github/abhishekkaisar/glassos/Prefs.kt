@@ -1,3 +1,4 @@
+// GlassOS RU: modified by Khvtn, 2026-12-06. Original GlassOS: Abhishek Kaisar; GPL-3.0.
 package io.github.abhishekkaisar.glassos
 
 import android.content.Context
@@ -60,6 +61,11 @@ class Prefs(ctx: Context) {
     var hidden: Set<String>
         get() = sp.getString("hidden", null)?.split(',')?.filter { it.isNotBlank() }?.toSet() ?: emptySet()
         set(v) { sp.edit().putString("hidden", v.joinToString(",")).apply() }
+
+    /** Hides only the folder tile. The archive remains reachable from Settings. */
+    var showArchive: Boolean
+        get() = sp.getBoolean("showArchive", true)
+        set(v) { sp.edit().putBoolean("showArchive", v).apply() }
 
     var name: String
         get() = sp.getString("name", "") ?: ""

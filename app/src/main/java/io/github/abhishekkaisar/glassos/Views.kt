@@ -1,3 +1,4 @@
+// GlassOS RU: modified by Khvtn, 2026-12-06. Original GlassOS: Abhishek Kaisar; GPL-3.0.
 package io.github.abhishekkaisar.glassos
 
 import android.animation.ValueAnimator
@@ -104,7 +105,7 @@ class TileView(ctx: Context, val cardW: Int, val cardH: Int, private val labelH:
     var labelAlpha = 1f
         set(v) { if (field != v) { field = v; invalidate() } }
     var app: AppEntry? = null
-        set(v) { field = v; buildShaders(); invalidate() }
+        set(v) { field = v; contentDescription = v?.label; buildShaders(); invalidate() }
     var badge = false
         set(v) { field = v; invalidate() }
     var picked = false
@@ -627,6 +628,7 @@ class ThumbView(ctx: Context, private val tw: Int, private val th: Int, val wall
     }
 
     init {
+        contentDescription = label
         isFocusable = true
         isClickable = true
         outlineProvider = null

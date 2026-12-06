@@ -1,3 +1,4 @@
+// GlassOS RU: modified by Khvtn, 2026-12-06. Original GlassOS: Abhishek Kaisar; GPL-3.0.
 package io.github.abhishekkaisar.glassos
 
 import android.content.Context
@@ -93,7 +94,7 @@ object Tmdb {
         // A text-free backdrop and the English title logo.
         var backdrop = r.backdrop
         var logo: String? = null
-        get(key, "/${r.type}/${r.id}/images?include_image_language=en,null")?.let { o ->
+        get(key, "/${r.type}/${r.id}/images?include_image_language=ru,en,null")?.let { o ->
             o.optJSONArray("backdrops")?.let { arr ->
                 for (k in 0 until arr.length()) {
                     val b = arr.getJSONObject(k)
@@ -104,12 +105,12 @@ object Tmdb {
                 for (k in 0 until arr.length()) {
                     val l = arr.getJSONObject(k)
                     val path = l.optString("file_path")
-                    if (l.optString("iso_639_1") == "en" && path.endsWith(".png")) { logo = IMG + "w500" + path; break }
+                    if (l.optString("iso_639_1") == "ru" && path.endsWith(".png")) { logo = IMG + "w500" + path; break }
                 }
             }
         }
         if (backdrop.isEmpty()) return null
-        val kind = if (r.type == "tv") "TV Show" else "Film"
+        val kind = if (r.type == "tv") "Сериал" else "Фильм"
         val sub = service?.let { "$kind · ${it.first.name}" } ?: kind
         return HeroRepo.Item("tmdb_${r.type}_${r.id}", r.title, sub, "", IMG + "original" + backdrop, logo, service?.second)
     }
@@ -135,7 +136,7 @@ object Tmdb {
     private fun get(key: String, path: String): JSONObject? {
         val bearer = key.startsWith("eyJ")
         val sep = if (path.contains('?')) '&' else '?'
-        val url = API + path + if (bearer) "" else "${sep}api_key=${enc(key)}"
+        val url = API + path + "${sep}language=ru-RU" + if (bearer) "" else "&api_key=${enc(key)}"
         val headers = if (bearer) mapOf("Authorization" to "Bearer $key", "Accept" to "application/json") else mapOf("Accept" to "application/json")
         val (code, body) = HeroRepo.get(url, headers)
         if (code != 200 || body == null) { WLog.i("tmdb $path -> $code"); return null }

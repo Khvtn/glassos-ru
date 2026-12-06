@@ -1,3 +1,4 @@
+// GlassOS RU: modified by Khvtn, 2026-12-06. Original GlassOS: Abhishek Kaisar; GPL-3.0.
 package io.github.abhishekkaisar.glassos
 
 import android.app.Activity
@@ -35,6 +36,7 @@ class MainActivity : Activity(), HomeHost {
         window.setBackgroundDrawable(null)
         HomeWatcher.sync(this)
         if (!home.prefs.setupDone) home.root.post { home.openSetup() }
+        else if (intent?.getBooleanExtra(Archive.EXTRA_OPEN, false) == true) home.root.post { home.openArchive() }
         registerReceiver(timeReceiver, IntentFilter().apply {
             addAction(Intent.ACTION_TIME_TICK)
             addAction(Intent.ACTION_TIME_CHANGED)
@@ -134,6 +136,10 @@ class MainActivity : Activity(), HomeHost {
 
     override fun onNewIntent(intent: Intent?) {
         super.onNewIntent(intent)
+        if (intent?.getBooleanExtra(Archive.EXTRA_OPEN, false) == true) {
+            home.openArchive()
+            return
+        }
         // Debug builds: `am start -n io.github.abhishekkaisar.glassos/.MainActivity --ei slide N` fades to slide N (for captures).
         val debug = applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0
         if (debug && intent?.hasExtra("slide") == true) {

@@ -1,3 +1,4 @@
+// GlassOS RU: modified by Khvtn, 2026-12-06. Original GlassOS: Abhishek Kaisar; GPL-3.0.
 package io.github.abhishekkaisar.glassos
 
 import android.app.AlarmManager
@@ -79,7 +80,7 @@ object Power {
         if (Platform.isFireTv(ctx)) try {
             ctx.startActivity(Intent(FireIntents.HUD).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         } catch (e: Throwable) { }
-        else android.widget.Toast.makeText(ctx, "Sleep needs the device admin permission (Settings > Permissions)", android.widget.Toast.LENGTH_LONG).show()
+        else android.widget.Toast.makeText(ctx, "Для режима сна нужны права администратора устройства: Настройки > Разрешения", android.widget.Toast.LENGTH_LONG).show()
         return false
     }
 }
@@ -165,7 +166,7 @@ object Net {
 
     fun vpnActive(ctx: Context) = anyTransport(ctx, NetworkCapabilities.TRANSPORT_VPN)
 
-    /** The Wi-Fi network's name, "Ethernet", or "Not connected". */
+    /** The Wi-Fi network's name, "Ethernet", or "Не подключено". */
     fun networkName(ctx: Context): String {
         try {
             val wm = ctx.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
@@ -173,7 +174,7 @@ object Net {
             if (wm.isWifiEnabled && !ssid.isNullOrBlank() && ssid != "<unknown ssid>" && ssid != "0x") return ssid
         } catch (e: Throwable) { }
         if (anyTransport(ctx, NetworkCapabilities.TRANSPORT_ETHERNET)) return "Ethernet"
-        return if (anyTransport(ctx, NetworkCapabilities.TRANSPORT_WIFI)) "Wi-Fi" else "Not connected"
+        return if (anyTransport(ctx, NetworkCapabilities.TRANSPORT_WIFI)) "Wi-Fi" else "Не подключено"
     }
 }
 

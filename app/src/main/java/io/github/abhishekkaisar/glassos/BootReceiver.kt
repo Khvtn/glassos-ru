@@ -1,3 +1,4 @@
+// GlassOS RU: modified by Khvtn, 2026-12-06. Original GlassOS: Abhishek Kaisar; GPL-3.0.
 package io.github.abhishekkaisar.glassos
 
 import android.app.AlarmManager
@@ -56,7 +57,7 @@ class BootReceiver : BroadcastReceiver() {
 
     companion object {
         const val QUICKBOOT = "android.intent.action.QUICKBOOT_POWERON"
-        const val KICK = "io.github.abhishekkaisar.glassos.KICK"
+        const val KICK = BuildConfig.APPLICATION_ID + ".KICK"
         /** Once per process: LOCKED_BOOT_COMPLETED and BOOT_COMPLETED both arrive after one boot. */
         @Volatile private var booted = false
         @Volatile private var started = false

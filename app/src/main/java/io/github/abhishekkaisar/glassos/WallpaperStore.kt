@@ -1,3 +1,4 @@
+// GlassOS RU: modified by Khvtn, 2026-12-06. Original GlassOS: Abhishek Kaisar; GPL-3.0.
 package io.github.abhishekkaisar.glassos
 
 import android.content.Context
@@ -15,10 +16,10 @@ class Wallpaper(val sharp: Bitmap, val blurred: Bitmap)
 object WallpaperStore {
     private const val GEN = 9
     val scenes = listOf(
-        "scene:desert" to "Night desert",
-        "scene:ocean" to "Dusk ocean",
-        "scene:aurora" to "Aurora",
-        "scene:dark" to "Dark"
+        "scene:desert" to "Ночная пустыня",
+        "scene:ocean" to "Океан в сумерках",
+        "scene:aurora" to "Северное сияние",
+        "scene:dark" to "Тёмный фон"
     )
 
     fun userDir(): File = File(Environment.getExternalStorageDirectory(), "Pictures/Glass")
@@ -31,7 +32,7 @@ object WallpaperStore {
     }
 
     val heroModes = listOf(
-        HeroRepo.PHOTOS to "My photos"
+        HeroRepo.PHOTOS to "Мои фото"
     )
 
     fun label(id: String): String =

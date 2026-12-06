@@ -1,3 +1,4 @@
+// GlassOS RU: modified by Khvtn, 2026-12-06. Original GlassOS: Abhishek Kaisar; GPL-3.0.
 package io.github.abhishekkaisar.glassos
 
 import android.content.Context
@@ -244,7 +245,7 @@ class CcButton(ctx: Context, private val size: Int, cellW: Int, glyph: Glyph, la
     var glyph = glyph
         set(v) { if (field != v) { field = v; invalidate() } }
     var label = label
-        set(v) { if (field != v) { field = v; invalidate() } }
+        set(v) { if (field != v) { field = v; contentDescription = v; invalidate() } }
     var text: String? = null
         set(v) { if (field != v) { field = v; invalidate() } }
     var on = false
@@ -276,6 +277,7 @@ class CcButton(ctx: Context, private val size: Int, cellW: Int, glyph: Glyph, la
     }
 
     init {
+        contentDescription = label
         isFocusable = true
         isClickable = true
         outlineProvider = null
@@ -390,7 +392,7 @@ class ControlCenter(private val home: HomeScreen) : FrameLayout(home.ctx) {
     private val date = TextView(context).apply {
         textSize = 13f; typeface = Fonts.regular; setTextColor(0xB3FFFFFF.toInt()); maxLines = 1; ellipsize = TextUtils.TruncateAt.END
     }
-    private val datePattern = android.text.format.DateFormat.getBestDateTimePattern(Locale.getDefault(), "EEEEdMMMM")
+    private val dateFormat = java.text.SimpleDateFormat("EEEE, d MMMM", Locale("ru", "RU"))
     private val tabRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; clipChildren = false; clipToPadding = false; gravity = Gravity.CENTER_VERTICAL }
     /** A page's name (Sleep Timer, Inputs, Switch Profile). Tabs have none: their icon is lit instead. */
     private val pageTitle = TextView(context).apply {
@@ -423,7 +425,7 @@ class ControlCenter(private val home: HomeScreen) : FrameLayout(home.ctx) {
             updateClock()
             val left = SleepTimer.remaining(context)
             timerButton?.let { b -> b.text = left; b.on = left != null }
-            timerOff?.valueView?.let { v -> v.update(left?.let { "$it left" } ?: "") }
+            timerOff?.valueView?.let { v -> v.update(left?.let { "Осталось $it" } ?: "") }
             updateProgress()
             ui.postDelayed(this, 1000)
         }
@@ -523,7 +525,8 @@ class ControlCenter(private val home: HomeScreen) : FrameLayout(home.ctx) {
         val now = System.currentTimeMillis()
         val fmt = if (android.text.format.DateFormat.is24HourFormat(context)) "H:mm" else "h:mm"
         clock.update(android.text.format.DateFormat.format(fmt, now).toString())
-        date.update(android.text.format.DateFormat.format(datePattern, now).toString())
+        dateFormat.timeZone = java.util.TimeZone.getDefault()
+        date.update(dateFormat.format(java.util.Date(now)))
     }
 
     // ---------- Tabs ----------
@@ -705,45 +708,45 @@ class ControlCenter(private val home: HomeScreen) : FrameLayout(home.ctx) {
         // Without device admin at all (the Nvidia Shield) an Android TV app cannot sleep the TV; Fire TV still opens
         // its own sleep menu.
         val canSleep = fireTv || Power.supported(ctx)
-        val power = if (!canSleep) null else circle(Glyph.POWER, "Sleep") { close(instant = true) { Power.sleep(ctx) } }
+        val power = if (!canSleep) null else circle(Glyph.POWER, "Сон") { close(instant = true) { Power.sleep(ctx) } }
         val wifi = circle(Glyph.WIFI, Net.networkName(ctx)) {
             if (fireTv) open(FireIntents.wifi(), FireIntents.SETTINGS_PKG) else openStd(android.provider.Settings.ACTION_WIFI_SETTINGS)
         }
-        val dnd = circle(Glyph.MOON, "Do Not Disturb") { toggleDnd() }.apply { on = Dnd.isOn(ctx) }
+        val dnd = circle(Glyph.MOON, "Не беспокоить") { toggleDnd() }.apply { on = Dnd.isOn(ctx) }
         dndButton = dnd
-        val audio = circle(Glyph.SPEAKER, "Audio") {
-            if (fireTv) open(FireIntents.audio(), FireIntents.SETTINGS_PKG, "Choose Display & Audio") else openStd(android.provider.Settings.ACTION_SOUND_SETTINGS)
+        val audio = circle(Glyph.SPEAKER, "Звук") {
+            if (fireTv) open(FireIntents.audio(), FireIntents.SETTINGS_PKG, "Выберите «Экран и звук»") else openStd(android.provider.Settings.ACTION_SOUND_SETTINGS)
         }
         // HDMI and other inputs, only on TVs that have them (Fire TV Edition TVs, the Cube): one opens at once.
         val inputs = TvInputs.list(ctx)
-        val input = if (inputs.isEmpty()) null else circle(Glyph.INPUT, "Inputs") {
+        val input = if (inputs.isEmpty()) null else circle(Glyph.INPUT, "Входы") {
             val only = inputs.singleOrNull()
             if (only != null) open(only.intent, Platform.handler(ctx, only.intent)) else showInputs(inputs)
         }
-        val timer = if (!canSleep) null else circle(Glyph.TIMER, "Sleep Timer") { showTimerChoices() }.apply {
+        val timer = if (!canSleep) null else circle(Glyph.TIMER, "Таймер сна") { showTimerChoices() }.apply {
             text = SleepTimer.remaining(ctx); on = text != null
         }
         timerButton = timer
         // Android TV: Bluetooth settings or the "pair remote or accessory" page where GlassOS may open them, else
         // Settings, where Remotes & Accessories is.
-        val pads = circle(Glyph.GAMEPAD, "Controllers") {
+        val pads = circle(Glyph.GAMEPAD, "Контроллеры") {
             val i = if (fireTv) null else Platform.openable(ctx, CONTROLLER_ACTIONS)
             when {
                 fireTv -> open(FireIntents.controllers(), FireIntents.SETTINGS_PKG)
                 i != null -> open(i, Platform.handler(ctx, i))
                 else -> {
-                    Toast.makeText(ctx, "Choose Remotes & Accessories", Toast.LENGTH_LONG).show()
+                    Toast.makeText(ctx, "Выберите «Пульты и аксессуары»", Toast.LENGTH_LONG).show()
                     openStd(android.provider.Settings.ACTION_SETTINGS)
                 }
             }
         }
-        val acc = circle(Glyph.ACCESS, "Accessibility") {
-            if (fireTv) open(FireIntents.accessibility(), FireIntents.SETTINGS_PKG, "Choose Accessibility") else openStd(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)
+        val acc = circle(Glyph.ACCESS, "Доступность") {
+            if (fireTv) open(FireIntents.accessibility(), FireIntents.SETTINGS_PKG, "Выберите «Специальные возможности»") else openStd(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)
         }
         // Stock Android TV has no parental controls page of its own.
         val pc = if (!fireTv) null
-            else circle(Glyph.LOCK, "Parental") { open(FireIntents.parental(), "com.amazon.tv.parentalcontrols", "Choose Preferences, then Parental Controls") }
-        val fire = circle(Glyph.OPEN, "TV Settings") { close(instant = true) { home.openFireSettings() } }
+            else circle(Glyph.LOCK, "Род. контроль") { open(FireIntents.parental(), "com.amazon.tv.parentalcontrols", "Выберите «Настройки», затем «Родительский контроль»") }
+        val fire = circle(Glyph.OPEN, "Настройки ТВ") { close(instant = true) { home.openFireSettings() } }
         val gear = circle(Glyph.GEAR, "GlassOS") { close(instant = true) { home.openSettings() } }
         body.addView(grid(listOfNotNull(power, wifi, dnd, audio, input, timer, pads, acc, pc, fire, gear)))
     }
@@ -752,7 +755,7 @@ class ControlCenter(private val home: HomeScreen) : FrameLayout(home.ctx) {
         val b = dndButton ?: return
         val want = !Dnd.isOn(context)
         if (!Dnd.set(context, want)) {
-            Toast.makeText(context, "Do Not Disturb needs notification access (GlassOS Settings > Permissions)", Toast.LENGTH_LONG).show()
+            Toast.makeText(context, "Для режима «Не беспокоить» нужен доступ к уведомлениям: GlassOS RU > Настройки > Разрешения", Toast.LENGTH_LONG).show()
             return
         }
         b.on = want
@@ -762,22 +765,22 @@ class ControlCenter(private val home: HomeScreen) : FrameLayout(home.ctx) {
 
     /** The TV's inputs, by name; OK opens one in the TV's player, Back returns to Controls. */
     private fun showInputs(inputs: List<TvInputs.Input>) = rebuild {
-        clearBody("Inputs")
+        clearBody("Входы")
         val ctx = context
         body.addView(list(inputs.map { inp -> row(inp.label) { open(inp.intent, Platform.handler(ctx, inp.intent)) } }), LayoutParams(-1, -2))
-        showPage { showTab(Tab.CONTROLS); refocus("Inputs") }
+        showPage { showTab(Tab.CONTROLS); refocus("Входы") }
     }
 
     private fun showTimerChoices() = rebuild {
-        clearBody("Sleep Timer")
+        clearBody("Таймер сна")
         val ctx = context
-        val back = { showTab(Tab.CONTROLS); refocus("Sleep Timer") }
+        val back = { showTab(Tab.CONTROLS); refocus("Таймер сна") }
         val rows = ArrayList<View>()
         for (m in listOf(15, 30, 60, 90)) {
-            rows.add(row(if (m == 60) "1 hour" else "$m minutes") { SleepTimer.start(ctx, m * 60_000L); back() })
+            rows.add(row(if (m == 60) "1 час" else "$m мин") { SleepTimer.start(ctx, m * 60_000L); back() })
         }
         val left = SleepTimer.remaining(ctx)
-        if (left != null) rows.add(row("Turn Off", "$left left") { SleepTimer.cancel(ctx); back() }.also { timerOff = it })
+        if (left != null) rows.add(row("Выключить", "Осталось $left") { SleepTimer.cancel(ctx); back() }.also { timerOff = it })
         body.addView(list(rows), LayoutParams(-1, -2))
         showPage(back)
     }
@@ -791,32 +794,32 @@ class ControlCenter(private val home: HomeScreen) : FrameLayout(home.ctx) {
         val av = dpi(56f)
         who.addView(AvatarView(ctx, av, HomeShare.avatar ?: silhouette), LinearLayout.LayoutParams(av, av))
         who.addView(TextView(ctx).apply {
-            text = home.prefs.name.ifEmpty { "Profile" }; textSize = 22f; typeface = Fonts.medium; setTextColor(Color.WHITE)
+            text = home.prefs.name.ifEmpty { "Профиль" }; textSize = 22f; typeface = Fonts.medium; setTextColor(Color.WHITE)
             maxLines = 1; ellipsize = TextUtils.TruncateAt.END
         }, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dpi(14f) })
         col.addView(who, LinearLayout.LayoutParams(-1, -2).apply { leftMargin = dpi(4f) })
         val rows = ArrayList<View>()
         // Fire TV profiles, or the account and profile settings on Google TV, where the TV has them.
-        if (Platform.isFireTv(ctx) || Platform.accountsIntent(ctx) != null) rows.add(row("Switch Profile") { confirmSwitch() })
-        rows.add(row("Name and Photo") { close(instant = true) { home.openSettings() } })
+        if (Platform.isFireTv(ctx) || Platform.accountsIntent(ctx) != null) rows.add(row("Сменить профиль") { confirmSwitch() })
+        rows.add(row("Имя и фото") { close(instant = true) { home.openSettings() } })
         col.addView(list(rows), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dpi(16f) })
         body.addView(col, LayoutParams(-1, -2))
     }
 
     /** Never leaves for Fire TV profiles without a second, explicit choice (Cancel is focused). The picker itself needs an Amazon signature, so this opens Settings, where the user picks Profiles. */
     private fun confirmSwitch() = rebuild {
-        clearBody("Switch Profile")
+        clearBody("Сменить профиль")
         val ctx = context
         val col = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false }
-        col.addView(note(if (Platform.isFireTv(ctx)) "Open Fire TV Profiles?" else "Open ${Platform.name(ctx)} accounts and profiles?"),
+        col.addView(note(if (Platform.isFireTv(ctx)) "Открыть профили Fire TV?" else "Открыть аккаунты и профили ${Platform.name(ctx)}?"),
             LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dpi(4f) })
         val back = { showTab(Tab.PROFILE); firstFocusable()?.requestFocus(); Unit }
-        val go = row("Open") {
+        val go = row("Открыть") {
             val acc = Platform.accountsIntent(ctx)
-            if (Platform.isFireTv(ctx) || acc == null) open(FireIntents.profiles(), "com.amazon.ftv.profilepicker", "Choose Profiles")
+            if (Platform.isFireTv(ctx) || acc == null) open(FireIntents.profiles(), "com.amazon.ftv.profilepicker", "Выберите «Профили»")
             else open(acc, Platform.handler(ctx, acc))
         }
-        col.addView(list(listOf(row("Cancel") { back() }, go)), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dpi(14f) })
+        col.addView(list(listOf(row("Отмена") { back() }, go)), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dpi(14f) })
         body.addView(col, LayoutParams(-1, -2))
         showPage(back)
     }
@@ -838,7 +841,7 @@ class ControlCenter(private val home: HomeScreen) : FrameLayout(home.ctx) {
 
     private fun buildNowPlaying() {
         val now = NowPlaying.current(context)
-        if (now == null) { body.addView(note("Nothing is playing"), LayoutParams(-2, -2).apply { leftMargin = dpi(4f) }); return }
+        if (now == null) { body.addView(note("Сейчас ничего не воспроизводится"), LayoutParams(-2, -2).apply { leftMargin = dpi(4f) }); return }
         watch(now.controller)
         val ctx = context
         val box = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false }
@@ -945,10 +948,10 @@ class ControlCenter(private val home: HomeScreen) : FrameLayout(home.ctx) {
         col.addView(TextView(ctx).apply {
             text = appName ?: "VPN"; textSize = 20f; typeface = Fonts.medium; setTextColor(Color.WHITE)
         }, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dpi(4f) })
-        col.addView(TextView(ctx).apply { text = "Connected"; textSize = 14f; setTextColor(0xFF7CE38B.toInt()) },
+        col.addView(TextView(ctx).apply { text = "Подключено"; textSize = 14f; setTextColor(0xFF7CE38B.toInt()) },
             LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dpi(4f); topMargin = dpi(2f) })
         if (pkg != null) {
-            val open = row("Open ${appName ?: "VPN"}") { close(instant = true) { home.launch(pkg, null) } }
+            val open = row("Открыть ${appName ?: "VPN"}") { close(instant = true) { home.launch(pkg, null) } }
             col.addView(list(listOf(open)), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dpi(16f) })
         }
         body.addView(col, LayoutParams(-1, -2))

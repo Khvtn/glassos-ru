@@ -1,3 +1,4 @@
+// GlassOS RU: modified by Khvtn, 2026-12-06. Original GlassOS: Abhishek Kaisar; GPL-3.0.
 package io.github.abhishekkaisar.glassos
 
 import android.graphics.Canvas
@@ -29,27 +30,28 @@ class SettingsView(private val act: HomeScreen) : FrameLayout(act.ctx) {
         clipChildren = true
         clipToPadding = false
     }
-    private val nameRow = RowView(context, "Name")
-    private val photoRow = RowView(context, "Profile photo")
-    private val countryRow = RowView(context, "Country")
-    private val shelfRow = RowView(context, "Top Shelf")
-    private val keyRow = RowView(context, "TMDB API key")
-    private val appsRow = RowView(context, "Top row apps")
-    private val hiddenRow = RowView(context, "Hidden apps")
-    private val permsRow = RowView(context, "Permissions")
-    private val setupRow = RowView(context, "Run setup again")
-    private val aboutRow = RowView(context, "About")
-    private val uninstallRow = RowView(context, "Prepare to uninstall")
-    private val soundRow = RowView(context, "Focus sounds")
-    private val transparencyRow = RowView(context, "Reduce transparency")
-    private val editRow = RowView(context, "Edit top row")
-    private val bgRow = RowView(context, "Background").apply { isFocusable = false; isClickable = false }
-    private val allRow = RowView(context, "Show all apps")
-    private val replaceRow = RowView(context, "Replace ${Platform.name(context)} home")
-    private val fireSettingsRow = RowView(context, "${Platform.name(context)} settings")
-    private val fireHomeRow = RowView(context, "${Platform.name(context)} home")
+    private val nameRow = RowView(context, "Имя")
+    private val photoRow = RowView(context, "Фото профиля")
+    private val countryRow = RowView(context, "Страна")
+    private val shelfRow = RowView(context, "Витрина")
+    private val keyRow = RowView(context, "API-ключ TMDB")
+    private val appsRow = RowView(context, "Приложения на полке")
+    private val hiddenRow = RowView(context, "Архив")
+    private val archiveFolderRow = RowView(context, "Папка архива")
+    private val permsRow = RowView(context, "Разрешения")
+    private val setupRow = RowView(context, "Повторить настройку")
+    private val aboutRow = RowView(context, "О приложении")
+    private val uninstallRow = RowView(context, "Подготовить к удалению")
+    private val soundRow = RowView(context, "Звуки навигации")
+    private val transparencyRow = RowView(context, "Меньше прозрачности")
+    private val editRow = RowView(context, "Изменить полку")
+    private val bgRow = RowView(context, "Фон").apply { isFocusable = false; isClickable = false }
+    private val allRow = RowView(context, "Все приложения")
+    private val replaceRow = RowView(context, "Возврат в GlassOS")
+    private val fireSettingsRow = RowView(context, "Настройки ${Platform.name(context)}")
+    private val fireHomeRow = RowView(context, "Главный экран ${Platform.name(context)}")
     /** Android TV and Google TV: make GlassOS the default home app. */
-    private val homeAppRow = RowView(context, "Home screen")
+    private val homeAppRow = RowView(context, "Главный экран")
     private val scroll = ScrollView(context).apply {
         isVerticalScrollBarEnabled = false
         overScrollMode = View.OVER_SCROLL_NEVER
@@ -84,7 +86,7 @@ class SettingsView(private val act: HomeScreen) : FrameLayout(act.ctx) {
         if (android.os.Build.VERSION.SDK_INT >= 23) scroll.setOnScrollChangeListener { _, _, _, _, _ -> invalidateDeep(list) }
 
         val title = TextView(context).apply {
-            text = "Settings"
+            text = "Настройки"
             textSize = 26f
             typeface = Fonts.medium
             setTextColor(0xFFFFFFFF.toInt())
@@ -102,7 +104,7 @@ class SettingsView(private val act: HomeScreen) : FrameLayout(act.ctx) {
         list.addView(soundRow, rowLp())
         list.addView(bgRow, rowLp())
         val bgLabel = TextView(context).apply {
-            text = "When Top Shelf art is unavailable"
+            text = "Если изображения витрины недоступны"
             textSize = 15f
             typeface = Fonts.medium
             setTextColor(0x99FFFFFF.toInt())
@@ -118,6 +120,7 @@ class SettingsView(private val act: HomeScreen) : FrameLayout(act.ctx) {
         list.addView(editRow, rowLp())
         list.addView(appsRow, rowLp())
         list.addView(hiddenRow, rowLp())
+        list.addView(archiveFolderRow, rowLp())
         list.addView(allRow, rowLp())
         list.addView(replaceRow, rowLp())
         list.addView(permsRow, rowLp())
@@ -134,7 +137,12 @@ class SettingsView(private val act: HomeScreen) : FrameLayout(act.ctx) {
         countryRow.onClick = { step(countryRow, SetupView.Step.COUNTRY) }
         keyRow.onClick = { step(keyRow, SetupView.Step.TMDB_KEY) }
         appsRow.onClick = { step(appsRow, SetupView.Step.APPS) }
-        hiddenRow.onClick = { step(hiddenRow, SetupView.Step.HIDDEN) }
+        hiddenRow.onClick = { step(hiddenRow, SetupView.Step.ARCHIVE) }
+        archiveFolderRow.onClick = {
+            act.prefs.showArchive = !act.prefs.showArchive
+            act.archiveChanged()
+            updateValues()
+        }
         permsRow.onClick = { step(permsRow, SetupView.Step.PERMISSIONS) }
         homeAppRow.onClick = { step(homeAppRow, SetupView.Step.HOME) }
         setupRow.onClick = { resumeRow = setupRow; act.openSetup() }
@@ -146,8 +154,8 @@ class SettingsView(private val act: HomeScreen) : FrameLayout(act.ctx) {
             updateValues()
             // Removing the admin lands a moment later; refresh the permissions count once it has.
             postDelayed({ if (isOpen) updateValues() }, 800)
-            val msg = if (Platform.isFireTv(context) || !Platform.isDefaultHome(context)) "Device admin removed and ${Platform.name(context)} home restored. You can uninstall GlassOS now."
-                else "Device admin removed. Choose your old home in Settings > Apps > Default apps (or on Home), then uninstall GlassOS."
+            val msg = if (Platform.isFireTv(context) || !Platform.isDefaultHome(context)) "Права администратора сняты, главный экран ${Platform.name(context)} восстановлен. Теперь можно удалить GlassOS RU."
+                else "Права администратора сняты. Выберите прежний главный экран в настройках приложений по умолчанию, затем удалите GlassOS RU."
             android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_LONG).show()
         }
         shelfRow.onClick = {
@@ -179,26 +187,27 @@ class SettingsView(private val act: HomeScreen) : FrameLayout(act.ctx) {
     }
 
     private fun updateValues() {
-        soundRow.valueView.text = if (act.prefs.sound) "On" else "Off"
-        transparencyRow.valueView.text = if (act.prefs.reduceTransparency) "On" else "Off"
+        soundRow.valueView.text = if (act.prefs.sound) "Вкл." else "Выкл."
+        transparencyRow.valueView.text = if (act.prefs.reduceTransparency) "Вкл." else "Выкл."
         val hiddenCount = act.prefs.hidden.count { p -> HomeShare.apps?.any { it.pkg == p } ?: true }
-        hiddenRow.valueView.text = if (hiddenCount == 0) "None" else "$hiddenCount"
-        nameRow.valueView.text = act.prefs.name.ifEmpty { "Not set" }
-        countryRow.valueView.text = java.util.Locale("", act.prefs.effectiveCountry).displayCountry
+        hiddenRow.valueView.text = if (hiddenCount == 0) "Нет" else "$hiddenCount"
+        archiveFolderRow.valueView.text = if (act.prefs.showArchive) "Показана" else "Скрыта"
+        nameRow.valueView.text = act.prefs.name.ifEmpty { "Не задано" }
+        countryRow.valueView.text = java.util.Locale("", act.prefs.effectiveCountry).getDisplayCountry(java.util.Locale("ru", "RU"))
         shelfRow.valueView.text = HeroRepo.sourceLabel(act.prefs.topShelf)
         keyRow.valueView.text = when {
-            act.prefs.tmdbKey.isNotEmpty() -> "Your key"
-            BuildConfig.TMDB_API_KEY.isNotEmpty() -> "Built in"
-            else -> "Not set"
+            act.prefs.tmdbKey.isNotEmpty() -> "Ваш ключ"
+            BuildConfig.TMDB_API_KEY.isNotEmpty() -> "Встроенный"
+            else -> "Не задано"
         }
         val grants = Grants.available(context)
-        permsRow.valueView.text = "${grants.count { it.isGranted(context) }} of ${grants.size}"
+        permsRow.valueView.text = "${grants.count { it.isGranted(context) }} из ${grants.size}"
         bgRow.valueView.text = WallpaperStore.label(act.prefs.scene)
         // As the default home, GlassOS opens on Home itself and the watcher never runs: there is nothing to replace.
         val isHome = Platform.isDefaultHome(context)
         replaceRow.available = !isHome
-        replaceRow.valueView.text = if (isHome) "Not needed" else if (act.prefs.replaceHome) "On" else "Off"
-        homeAppRow.valueView.text = if (isHome) "GlassOS" else "Not GlassOS"
+        replaceRow.valueView.text = if (isHome) "Не требуется" else if (act.prefs.replaceHome) "Вкл." else "Выкл."
+        homeAppRow.valueView.text = if (isHome) "GlassOS" else "Другой"
     }
 
     fun refreshThumbs() {

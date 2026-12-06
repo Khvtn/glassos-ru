@@ -1,3 +1,4 @@
+// GlassOS RU: modified by Khvtn, 2026-12-06. Original GlassOS: Abhishek Kaisar; GPL-3.0.
 package io.github.abhishekkaisar.glassos
 
 import android.content.Context
@@ -58,8 +59,8 @@ object HeroRepo {
     const val SRC_TMDB_WEEK = "tmdb_week"
     const val SRC_APPLE = "apple"
     const val SRC_SCENES = "scenes"
-    val SOURCES = listOf(SRC_TMDB to "TMDB", SRC_TMDB_DAY to "TMDB trending today", SRC_TMDB_WEEK to "TMDB trending this week",
-        SRC_APPLE to "Apple TV (unofficial)", SRC_SCENES to "Built-in scenes")
+    val SOURCES = listOf(SRC_TMDB to "TMDB", SRC_TMDB_DAY to "TMDB: сегодня", SRC_TMDB_WEEK to "TMDB: эта неделя",
+        SRC_APPLE to "Apple TV (неофициально)", SRC_SCENES to "Встроенные обои")
     fun sourceLabel(id: String) = SOURCES.firstOrNull { it.first == id }?.second ?: id
 
     /** The Top Shelf starts in a new order each time GlassOS starts, and keeps it while it runs (both homes agree). */
@@ -238,7 +239,7 @@ object HeroRepo {
                     }
                 }
                 val subtitle = o.optString("explainabilityLine").takeIf { it.isNotBlank() && it != "null" }
-                    ?: if (type == "Movie") "Movie" else "TV Show"
+                    ?: if (type == "Movie") "Фильм" else "Сериал"
                 out.add(Item(o.getString("id"), o.optString("title"), subtitle, o.optString("url").substringBefore('?'), art, logo, APPLE_TV_PKGS[0]))
                 if (out.size >= MAX_TITLES) return out
             }

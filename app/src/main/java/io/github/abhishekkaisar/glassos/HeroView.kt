@@ -1,3 +1,4 @@
+// GlassOS RU: modified by Khvtn, 2026-12-06. Original GlassOS: Abhishek Kaisar; GPL-3.0.
 package io.github.abhishekkaisar.glassos
 
 import android.content.Context
@@ -27,7 +28,7 @@ import java.util.concurrent.Executors
  */
 class HeroView(ctx: Context, private val loader: (Slide) -> Loaded?) : View(ctx), Choreographer.FrameCallback {
     /** Text of the capsule shown under a title while the hero has focus. */
-    var openLabel: (Slide) -> String = { "Open" }
+    var openLabel: (Slide) -> String = { "Открыть" }
 
     var slides: List<Slide> = emptyList()
         private set

@@ -1,3 +1,4 @@
+// GlassOS RU: modified by Khvtn, 2026-12-06. Original GlassOS: Abhishek Kaisar; GPL-3.0.
 package io.github.abhishekkaisar.glassos
 
 import android.Manifest
@@ -35,7 +36,7 @@ private const val REQ_HOME = 8
  * ([open] with single = true), like the other steps there.
  */
 class SetupView(private val home: HomeScreen) : FrameLayout(home.ctx) {
-    enum class Step { WELCOME, NAME, PHOTO, COUNTRY, APPS, PERMISSIONS, HOME, DONE, TMDB_KEY, ABOUT, HIDDEN }
+    enum class Step { WELCOME, NAME, PHOTO, COUNTRY, APPS, PERMISSIONS, HOME, DONE, TMDB_KEY, ABOUT, HIDDEN, ARCHIVE }
 
     /** Fire TV cannot change its home app, so the home step is for Android TV and Google TV only. */
     private val fireTv = Platform.isFireTv(context)
@@ -74,6 +75,10 @@ class SetupView(private val home: HomeScreen) : FrameLayout(home.ctx) {
     private val picked = ArrayList<String>()
     private val hidden = HashSet<String>()
     private var keyText = ""
+    private var editingArchive = false
+    val isArchiveOpen get() = isOpen && (step == Step.ARCHIVE || editingArchive)
+
+    fun closeArchive() { if (isArchiveOpen) close() }
 
     init {
         visibility = View.GONE
@@ -95,6 +100,7 @@ class SetupView(private val home: HomeScreen) : FrameLayout(home.ctx) {
     // ---------- Opening, moving and closing ----------
 
     fun open(start: Step = Step.WELCOME, single: Boolean = false, onClosed: (() -> Unit)? = null) {
+        editingArchive = false
         this.single = single
         this.onClosed = onClosed
         name = prefs.name
@@ -126,6 +132,13 @@ class SetupView(private val home: HomeScreen) : FrameLayout(home.ctx) {
 
     /** Back: the previous step, or closes a single step without saving. The first step stays. */
     fun back() {
+        if (home.appMenu.isOpen) { home.appMenu.close(); return }
+        if (editingArchive && step == Step.HIDDEN) {
+            editingArchive = false
+            hidden.clear(); hidden.addAll(prefs.hidden)
+            show(Step.ARCHIVE)
+            return
+        }
         if (single) { close(); return }
         val i = flow.indexOf(step)
         if (i > 0) show(flow[i - 1])
@@ -156,7 +169,7 @@ class SetupView(private val home: HomeScreen) : FrameLayout(home.ctx) {
             Step.COUNTRY -> if (country != prefs.country) { prefs.country = country; if (single) home.refetchTopShelf() }
             Step.APPS -> if (picked.isNotEmpty()) { prefs.dock = picked.toList(); home.reloadProfile(); if (single) home.refetchTopShelf() }
             Step.TMDB_KEY -> { prefs.tmdbKey = keyText; home.refetchTopShelf() }
-            Step.HIDDEN -> if (hidden != prefs.hidden) { prefs.hidden = hidden.toSet(); home.reloadDock() }
+            Step.HIDDEN -> if (hidden != prefs.hidden) { prefs.hidden = hidden.toSet(); home.archiveChanged() }
             else -> {}
         }
     }
@@ -165,7 +178,7 @@ class SetupView(private val home: HomeScreen) : FrameLayout(home.ctx) {
         step = s
         // Steps with a scrolling list clip to the body, or the list draws over the buttons; the others leave room
         // for focus scaling.
-        body.clipChildren = s == Step.COUNTRY || s == Step.APPS || s == Step.HIDDEN
+        body.clipChildren = s == Step.COUNTRY || s == Step.APPS || s == Step.HIDDEN || s == Step.ARCHIVE
         body.removeAllViews()
         nav.removeAllViews()
         val i = flow.indexOf(s)
@@ -184,6 +197,7 @@ class SetupView(private val home: HomeScreen) : FrameLayout(home.ctx) {
             Step.TMDB_KEY -> keyStep()
             Step.ABOUT -> aboutStep()
             Step.HIDDEN -> hiddenStep()
+            Step.ARCHIVE -> archiveStep()
         }
         invalidateDeep(panel)
     }
@@ -200,7 +214,7 @@ class SetupView(private val home: HomeScreen) : FrameLayout(home.ctx) {
         return b
     }
 
-    private fun continueLabel() = if (single) "Done" else "Continue"
+    private fun continueLabel() = if (single) "Готово" else "Далее"
 
     private fun text(t: String, size: Float = 16f, color: Int = 0xE6FFFFFF.toInt()) = TextView(context).apply {
         text = t; textSize = size; typeface = Fonts.regular; setTextColor(color); setLineSpacing(0f, 1.2f)
@@ -209,19 +223,19 @@ class SetupView(private val home: HomeScreen) : FrameLayout(home.ctx) {
     // ---------- Steps ----------
 
     private fun welcome() {
-        title.text = "Welcome to GlassOS"
-        subtitle.text = "A calm, glassy home screen for your TV, inspired by tvOS.\nA few quick steps and you are ready."
+        title.text = "Добро пожаловать в GlassOS RU"
+        subtitle.text = "Главный экран для телевизора в стиле tvOS.\nНесколько шагов — и всё готово."
         // The launcher icon drawn large (docs/logo.svg): the 96 px icon itself is soft at this size.
         val logo = ImageView(context).apply { setImageResource(R.drawable.logo); scaleType = ImageView.ScaleType.FIT_CENTER }
         body.addView(logo, LayoutParams(dpi(120f), dpi(120f), Gravity.CENTER))
-        navButton("Get Started", primary = true) { next() }.requestFocus()
+        navButton("Начать", primary = true) { next() }.requestFocus()
     }
 
     private fun nameStep() {
-        title.text = "What is your name?"
-        subtitle.text = "Shown on your profile in Control Center."
+        title.text = "Как вас зовут?"
+        subtitle.text = "Имя будет видно в профиле в центре управления."
         val box = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; clipChildren = false; clipToPadding = false }
-        val field = Field(context, "Your name")
+        val field = Field(context, "Ваше имя")
         field.value = name
         box.addView(field, LinearLayout.LayoutParams(dpi(420f), dpi(46f)))
         val kb = Keyboard(context, digits = false) { k ->
@@ -230,17 +244,17 @@ class SetupView(private val home: HomeScreen) : FrameLayout(home.ctx) {
         }
         box.addView(kb, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dpi(12f) })
         body.addView(box, LayoutParams(-1, -2, Gravity.CENTER))
-        if (!single) navButton("Back") { back() }
+        if (!single) navButton("Назад") { back() }
         val go = navButton(continueLabel(), primary = true) { next() }
         kb.firstKey()?.requestFocus()
         kb.downTo(go)
     }
 
     private fun keyStep() {
-        title.text = "TMDB API key"
-        subtitle.text = "Your TMDB API key (v3) or read access token. Leave it empty for the built-in key."
+        title.text = "API-ключ TMDB"
+        subtitle.text = "API-ключ TMDB (v3) или токен доступа для чтения. Без ключа витрина покажет встроенные обои."
         val box = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; clipChildren = false; clipToPadding = false }
-        val field = Field(context, "API key")
+        val field = Field(context, "API-ключ")
         field.value = keyText
         field.small = true
         box.addView(field, LinearLayout.LayoutParams(dpi(520f), dpi(46f)))
@@ -250,8 +264,8 @@ class SetupView(private val home: HomeScreen) : FrameLayout(home.ctx) {
         }
         box.addView(kb, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dpi(12f) })
         body.addView(box, LayoutParams(-1, -2, Gravity.CENTER))
-        navButton("Cancel") { back() }
-        val go = navButton("Save", primary = true) { next() }
+        navButton("Отмена") { back() }
+        val go = navButton("Сохранить", primary = true) { next() }
         kb.firstKey()?.requestFocus()
         kb.downTo(go)
     }
@@ -264,8 +278,8 @@ class SetupView(private val home: HomeScreen) : FrameLayout(home.ctx) {
     }
 
     private fun photoStep() {
-        title.text = "Profile photo"
-        subtitle.text = "Pick a photo from the Pictures folder, or keep the glass avatar."
+        title.text = "Фото профиля"
+        subtitle.text = "Выберите фото из папки Pictures или оставьте стандартный аватар."
         val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; clipChildren = false; clipToPadding = false }
         val scroll = HorizontalScrollView(context).apply {
             isHorizontalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER; clipChildren = false; clipToPadding = false
@@ -288,23 +302,23 @@ class SetupView(private val home: HomeScreen) : FrameLayout(home.ctx) {
             if (f == null) { photo = null; photoCleared = true } else { photo = f; photoCleared = false }
             preview.bitmap = bmp
         }
-        val def = ThumbView(context, size, size, "default", "Glass avatar").apply { id = View.generateViewId(); bitmap = Profile.silhouette(size) }
+        val def = ThumbView(context, size, size, "default", "Стандартный аватар").apply { id = View.generateViewId(); bitmap = Profile.silhouette(size) }
         def.onClick = { choose(def, null, null) }
         def.chosen = photo == null && current == null
         row.addView(def); thumbs.add(def)
         if (current != null && photo == null) {
             val bmp = android.graphics.BitmapFactory.decodeFile(current.path)
             preview.bitmap = bmp
-            val cur = ThumbView(context, size, size, "current", "Current").apply { id = View.generateViewId(); bitmap = bmp; chosen = true }
+            val cur = ThumbView(context, size, size, "current", "Текущее").apply { id = View.generateViewId(); bitmap = bmp; chosen = true }
             cur.onClick = { thumbs.forEach { it.chosen = it === cur }; photo = null; photoCleared = false; preview.bitmap = bmp }
             row.addView(cur, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dpi(16f) }); thumbs.add(cur)
         }
         if (!Grants.storage(context)) {
-            note.text = "GlassOS needs storage access to see your photos. Allow it when asked, or in the permissions step."
+            note.text = "Для просмотра фото нужен доступ к файлам. Разрешите его в запросе или на шаге «Разрешения»."
             askStorage()
         } else {
             val files = pictures()
-            if (files.isEmpty()) note.text = "No photos found in Pictures. Copy one to the TV's Pictures folder to use it."
+            if (files.isEmpty()) note.text = "В папке Pictures нет фото. Скопируйте туда изображение, чтобы выбрать его."
             Thread {
                 for (f in files) {
                     val b = WallpaperStore.decodeCrop(f, size, size) ?: continue
@@ -318,7 +332,7 @@ class SetupView(private val home: HomeScreen) : FrameLayout(home.ctx) {
                 }
             }.start()
         }
-        if (!single) navButton("Back") { back() }
+        if (!single) navButton("Назад") { back() }
         navButton(continueLabel(), primary = true) { next() }
         (thumbs.firstOrNull { it.chosen } ?: def).requestFocus()
     }
@@ -346,8 +360,8 @@ class SetupView(private val home: HomeScreen) : FrameLayout(home.ctx) {
     fun onStoragePermission() { if (isOpen && step == Step.PHOTO && Grants.storage(context)) show(Step.PHOTO) }
 
     private fun countryStep() {
-        title.text = "Where are you?"
-        subtitle.text = "Used to show what is streaming in your country on the Top Shelf."
+        title.text = "Выберите страну"
+        subtitle.text = "Витрина покажет фильмы и сериалы, доступные в вашей стране."
         val scroll = ScrollView(context).apply { isVerticalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER; clipChildren = true }
         val list = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         list.setPadding(dpi(6f), dpi(4f), dpi(6f), dpi(4f))
@@ -356,7 +370,10 @@ class SetupView(private val home: HomeScreen) : FrameLayout(home.ctx) {
         if (Build.VERSION.SDK_INT >= 23) scroll.setOnScrollChangeListener { _, _, _, _, _ -> invalidateDeep(list) }
         val rows = ArrayList<Pair<String, RowView>>()
         val suggested = suggestedCountry()
-        val codes = Locale.getISOCountries().map { it to Locale("", it).displayCountry }.sortedBy { it.second }
+        val russian = Locale("ru", "RU")
+        val collator = java.text.Collator.getInstance(russian)
+        val codes = Locale.getISOCountries().map { it to Locale("", it).getDisplayCountry(russian) }
+            .sortedWith { a, b -> collator.compare(a.second, b.second) }
         val ordered = listOfNotNull(codes.firstOrNull { it.first == suggested }) + codes.filter { it.first != suggested }
         for ((code, label) in ordered) {
             val r = RowView(context, label).apply { id = View.generateViewId() }
@@ -369,7 +386,7 @@ class SetupView(private val home: HomeScreen) : FrameLayout(home.ctx) {
             list.addView(r, LinearLayout.LayoutParams(-1, dpi(46f)).apply { bottomMargin = dpi(4f) })
             rows.add(code to r)
         }
-        if (!single) navButton("Back") { back() }
+        if (!single) navButton("Назад") { back() }
         navButton(continueLabel(), primary = true) { next() }
         val target = rows.firstOrNull { it.first == country }?.second ?: rows.firstOrNull()?.second
         target?.requestFocus()
@@ -378,46 +395,95 @@ class SetupView(private val home: HomeScreen) : FrameLayout(home.ctx) {
     private fun suggestedCountry(): String = Prefs.tvCountry()
 
     private fun appsStep() {
-        title.text = "Your top row"
-        subtitle.text = "Choose up to ${HomeScreen.COLS} apps for the shelf. You can change them later."
+        title.text = "Ваша полка приложений"
+        subtitle.text = "Выберите до ${HomeScreen.COLS} приложений для полки. Позже их можно изменить."
         val apps = (allApps() ?: return appsLoading()).filter { it.pkg !in hidden }
         if (picked.isEmpty()) picked.addAll(AppRepo.defaultDock(apps))
         picked.retainAll(apps.map { it.pkg }.toSet())
-        fun refreshCount() { subtitle.text = "Choose up to ${HomeScreen.COLS} apps for the shelf (${picked.size} chosen). You can change them later." }
+        fun refreshCount() { subtitle.text = "Выберите до ${HomeScreen.COLS} приложений (выбрано: ${picked.size}). Позже их можно изменить." }
         refreshCount()
         val tiles = appGrid(apps, { it in picked }) { a, t ->
             if (a.pkg in picked) { picked.remove(a.pkg); t.chosen = false }
-            else if (picked.size >= HomeScreen.COLS) Toast.makeText(context, "The top row holds ${HomeScreen.COLS} apps. Remove one first.", Toast.LENGTH_SHORT).show()
+            else if (picked.size >= HomeScreen.COLS) Toast.makeText(context, "На полке помещается ${HomeScreen.COLS} приложений. Сначала уберите одно.", Toast.LENGTH_SHORT).show()
             else { picked.add(a.pkg); t.chosen = true }
             refreshCount()
         }
-        if (!single) navButton("Back") { back() }
+        if (!single) navButton("Назад") { back() }
         navButton(continueLabel(), primary = true) { next() }
         tiles.firstOrNull()?.requestFocus()
     }
 
     /** Settings > Hidden apps: ticked apps stay off the drawer, the top row and the top row picker. */
     private fun hiddenStep() {
-        title.text = "Hidden apps"
+        title.text = "Архив"
         val apps = allApps() ?: return appsLoading()
         fun refreshCount() {
-            subtitle.text = if (hidden.isEmpty()) "Choose apps to hide from Home. They still open from the Top Shelf."
-                else "${hidden.size} hidden. Choose an app again to show it on Home."
+            subtitle.text = if (hidden.isEmpty()) "Отметьте приложения для архива. Они останутся установленными и будут открываться из папки «Архив»."
+                else "В архиве: ${hidden.size}. Снимите отметку, чтобы вернуть приложение на главный экран."
         }
         refreshCount()
         // Hidden apps first, so the ones to bring back are at hand.
         val sorted = apps.filter { it.pkg in hidden } + apps.filter { it.pkg !in hidden }
         val tiles = appGrid(sorted, { it in hidden }) { a, t ->
-            if (a.pkg !in hidden && apps.count { it.pkg !in hidden } <= 1) {
-                Toast.makeText(context, "Keep at least one app on Home", Toast.LENGTH_SHORT).show()
+            if (!prefs.showArchive && a.pkg !in hidden && apps.count { it.pkg !in hidden } <= 1) {
+                Toast.makeText(context, "Оставьте хотя бы одно приложение на главном экране", Toast.LENGTH_SHORT).show()
                 return@appGrid
             }
             if (!hidden.remove(a.pkg)) hidden.add(a.pkg)
             t.chosen = a.pkg in hidden
             refreshCount()
         }
-        navButton("Done", primary = true) { next() }
+        navButton("Готово", primary = true) {
+            if (editingArchive) {
+                save(Step.HIDDEN)
+                editingArchive = false
+                show(Step.ARCHIVE)
+            } else next()
+        }
         tiles.firstOrNull()?.requestFocus()
+    }
+
+    /** The archive is a folder of installed apps: OK launches, Menu or a long OK restores an app. */
+    private fun archiveStep() {
+        title.text = "Архив"
+        val archived = (allApps() ?: return appsLoading()).filter { it.pkg in prefs.hidden }
+        subtitle.text = if (archived.isEmpty()) "Папка пуста. Добавьте сюда приложения, которыми пользуетесь редко."
+            else "Приложений: ${archived.size} · OK — открыть · Меню или удержание OK — действия"
+        val tiles = appGrid(archived, { false }) { app, tile -> home.launch(app.pkg, tile) }
+        tiles.forEachIndexed { index, tile ->
+            fun options() {
+                if (home.appMenu.isOpen) return
+                descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
+                val app = archived[index]
+                home.appMenu.open(app.label, listOf(
+                    "Открыть" to { home.launch(app.pkg, tile) },
+                    "Вернуть на главный экран" to {
+                        prefs.hidden = prefs.hidden - app.pkg
+                        hidden.remove(app.pkg)
+                        home.archiveChanged()
+                        show(Step.ARCHIVE)
+                    }
+                )) {
+                    descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
+                    tile.requestFocus()
+                }
+            }
+            tile.setOnLongClickListener { options(); true }
+            tile.setOnKeyListener { _, code, event ->
+                if (code != android.view.KeyEvent.KEYCODE_MENU) false
+                else {
+                    if (event.action == android.view.KeyEvent.ACTION_DOWN && event.repeatCount == 0) options()
+                    true
+                }
+            }
+        }
+        val add = navButton("Добавить") {
+            hidden.clear(); hidden.addAll(prefs.hidden)
+            editingArchive = true
+            show(Step.HIDDEN)
+        }
+        navButton("Закрыть", primary = true) { close() }
+        (tiles.firstOrNull() ?: add).requestFocus()
     }
 
     /** Set while a step waits for the app list. */
@@ -439,8 +505,8 @@ class SetupView(private val home: HomeScreen) : FrameLayout(home.ctx) {
 
     /** A step whose apps are not loaded yet: it says so, and comes back by itself once they are. */
     private fun appsLoading() {
-        subtitle.text = "Loading your apps…"
-        navButton(if (single) "Close" else "Back") { back() }.requestFocus()
+        subtitle.text = "Загрузка приложений…"
+        navButton(if (single) "Закрыть" else "Назад") { back() }.requestFocus()
     }
 
     /** A scrolling grid of app thumbnails, five a row; [chosen] marks a tile, [click] runs on OK. */
@@ -492,11 +558,11 @@ class SetupView(private val home: HomeScreen) : FrameLayout(home.ctx) {
     private var attempt = 0
 
     private fun permissionsStep() {
-        title.text = "Permissions"
-        subtitle.text = "GlassOS gives itself a few permissions once, over the TV's own ADB."
+        title.text = "Разрешения"
+        subtitle.text = "Настройте разрешения для GlassOS RU через ADB телевизора."
         val box = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false }
         // The how-to, replaced by progress and results once Set Up is chosen.
-        val status = text(howTo() + " Everything works without these, with less.",
+        val status = text(howTo() + " Без разрешений часть функций будет недоступна.",
             14f, 0xD9FFFFFF.toInt()).apply { gravity = Gravity.CENTER_HORIZONTAL }
         box.addView(status, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dpi(10f) })
         grantRows = ArrayList()
@@ -509,10 +575,10 @@ class SetupView(private val home: HomeScreen) : FrameLayout(home.ctx) {
         }
         body.addView(box, LayoutParams(-1, -2, Gravity.CENTER_VERTICAL))
         refreshGrants()
-        if (!single) navButton("Back") { back() }
-        val setUp = navButton("Set Up", primary = true) { runGrants(status) }
-        navButton(if (single) "Close" else "Skip") { next() }
-        if (Grants.allGranted(context)) status.text = "All set: every permission is granted."
+        if (!single) navButton("Назад") { back() }
+        val setUp = navButton("Настроить", primary = true) { runGrants(status) }
+        navButton(if (single) "Закрыть" else "Пропустить") { next() }
+        if (Grants.allGranted(context)) status.text = "Готово: все разрешения предоставлены."
         setUp.requestFocus()
     }
 
@@ -526,12 +592,12 @@ class SetupView(private val home: HomeScreen) : FrameLayout(home.ctx) {
 
     private fun runGrants(status: TextView) {
         if (granting && !waitingForPrompt) return
-        if (Grants.allGranted(context)) { status.text = "All set: every permission is granted."; return }
+        if (Grants.allGranted(context)) { status.text = "Готово: все разрешения предоставлены."; return }
         granting = true
         waitingForPrompt = false
         val id = ++attempt
         val rooted = RootShell.available()
-        status.text = if (rooted) "Allow GlassOS when your root manager asks…" else "Connecting to the TV's ADB…"
+        status.text = if (rooted) "Разрешите доступ для GlassOS RU в менеджере root…" else "Подключение к ADB телевизора…"
         Thread {
             var msg: String
             try {
@@ -539,16 +605,16 @@ class SetupView(private val home: HomeScreen) : FrameLayout(home.ctx) {
                 val root = if (rooted) try { RootShell.open() } catch (e: Throwable) { WLog.i("root: $e"); null } else null
                 if (root != null) root.use { sh ->
                     if (id != attempt) return@Thread
-                    ui.post { if (id == attempt) status.text = "Granting with root…" }
+                    ui.post { if (id == attempt) status.text = "Предоставление разрешений через root…" }
                     msg = grantResult(Grants.run(context) { sh.shell(it) }, adb = false)
                 } else {
-                    if (rooted) ui.post { if (id == attempt) status.text = "Root was not allowed. Connecting to the TV's ADB…" }
+                    if (rooted) ui.post { if (id == attempt) status.text = "Доступ root не предоставлен. Подключение к ADB телевизора…" }
                     AdbClient.connect(context, onPrompt = {
-                        ui.post { if (id == attempt) { waitingForPrompt = true; status.text = "Choose Allow on the TV's prompt (tick Always allow)." } }
+                        ui.post { if (id == attempt) { waitingForPrompt = true; status.text = "В запросе на телевизоре выберите «Разрешить» и отметьте «Всегда разрешать»." } }
                     }).use { adb ->
                         prefs.adbBlockedBuild = ""
                         if (id != attempt) return@Thread
-                        ui.post { if (id == attempt) { waitingForPrompt = false; status.text = "Connected. Granting…" } }
+                        ui.post { if (id == attempt) { waitingForPrompt = false; status.text = "Подключено. Предоставление разрешений…" } }
                         msg = grantResult(Grants.run(context) { adb.shell(it) }, adb = true)
                     }
                 }
@@ -572,8 +638,8 @@ class SetupView(private val home: HomeScreen) : FrameLayout(home.ctx) {
     /** What a grant run did, in words. */
     private fun grantResult(r: Grants.Result, adb: Boolean): String {
         val missing = r.ok.filterValues { !it }.keys.map { it.title }
-        return if (missing.isEmpty()) "All set: every permission is granted." + if (adb) " You can turn ADB debugging off again." else ""
-        else "Could not grant: ${missing.joinToString(", ")}. ${r.log.lineSequence().firstOrNull() ?: ""}"
+        return if (missing.isEmpty()) "Готово: все разрешения предоставлены." + if (adb) " Теперь отладку ADB можно выключить." else ""
+        else "Не удалось предоставить: ${missing.joinToString(", ")}. ${r.log.lineSequence().firstOrNull() ?: ""}"
     }
 
     /**
@@ -582,15 +648,15 @@ class SetupView(private val home: HomeScreen) : FrameLayout(home.ctx) {
      */
     private fun howTo(): String = when {
         RootShell.available() ->
-            "This TV is rooted: choose Set Up, then allow GlassOS when your root manager asks. No ADB debugging needed."
+            "На телевизоре есть root. Нажмите «Настроить» и разрешите доступ для GlassOS RU в менеджере root. Отладка ADB не нужна."
         fireTv && prefs.adbBlockedBuild == Build.FINGERPRINT ->
-            "This Fire TV kept GlassOS out of its ADB last time. ${computerGrants()} Or choose Set Up to try again."
+            "При прошлой попытке Fire TV не разрешил GlassOS доступ к ADB. ${computerGrants()} Или нажмите «Настроить» для повторной попытки."
         fireTv ->
-            "Turn on ADB debugging in Settings > My Fire TV > Developer options, choose Set Up, then choose Allow " +
-                "when the TV asks \"Allow USB debugging?\" (tick Always allow)."
+            "Включите отладку ADB: Настройки > My Fire TV > Для разработчиков. Нажмите «Настроить», затем «Разрешить», " +
+                "когда телевизор спросит «Разрешить отладку по USB?» (отметьте «Всегда разрешать»)."
         else ->
-            "Turn on USB debugging (or Network debugging) in Settings > Device Preferences > Developer options, choose Set Up, " +
-                "then choose Allow when the TV asks \"Allow USB debugging?\" (tick Always allow)."
+            "Включите отладку по USB или по сети: Настройки > Настройки устройства > Для разработчиков. Нажмите «Настроить», " +
+                "затем «Разрешить» в запросе «Разрешить отладку по USB?» (отметьте «Всегда разрешать»)."
     }
 
     /**
@@ -602,50 +668,50 @@ class SetupView(private val home: HomeScreen) : FrameLayout(home.ctx) {
         fireTv && e !is java.net.ConnectException && e !is java.net.SocketTimeoutException
 
     /** The way round a Fire TV that blocks its ADB. Fire OS 5 and 6 need their own notification access command. */
-    private fun computerGrants() = "Run the grants from a computer instead (README: Manual grants" +
-        (if (Build.VERSION.SDK_INT < 26) ", with the Fire OS 5 and 6 notification command)." else ").")
+    private fun computerGrants() = "Предоставьте разрешения с компьютера по инструкции README (Manual grants" +
+        (if (Build.VERSION.SDK_INT < 26) ", с командой уведомлений для Fire OS 5 и 6)." else ").")
 
     /** A clear message for a failed connection to the TV's own ADB. */
     private fun adbError(e: Throwable): String = when (e) {
         is java.net.ConnectException -> if (fireTv)
-            "Could not reach ADB. Turn on ADB debugging in Developer options, then try again. No Developer options? " +
-                "Open Settings > My Fire TV > About and press OK on your device name 7 times."
+            "Не удалось подключиться к ADB. Включите отладку ADB в разделе «Для разработчиков». Раздела нет? " +
+                "Откройте Настройки > My Fire TV > Об устройстве и нажмите OK на названии устройства 7 раз."
         else
-            "The TV refused the connection on 127.0.0.1:5555. Turn on USB or Network debugging in Device Preferences > " +
-                "Developer options (no Developer options? press OK on Build in Device Preferences > About 7 times). " +
-                "On Android 11 and later, Wireless debugging alone does not open this port: run the adb commands from a computer instead (see the README)."
-        is java.net.SocketTimeoutException -> "No answer from the TV's prompt. Try again and choose Allow."
+            "Телевизор отклонил подключение к 127.0.0.1:5555. Включите отладку по USB или по сети: Настройки устройства > " +
+                "Для разработчиков. Если раздела нет, нажмите OK на номере сборки в разделе «Об устройстве» 7 раз. " +
+                "На Android 11 и новее беспроводная отладка сама по себе не открывает этот порт. Выполните команды ADB с компьютера по README."
+        is java.net.SocketTimeoutException -> "Нет ответа на запрос телевизора. Повторите попытку и выберите «Разрешить»."
         is AdbClient.Closed -> if (fireTv)
-            "This Fire TV closed its ADB to GlassOS (${e.stage}). Recent Fire OS updates block apps from using the " +
-                "TV's own ADB. ${computerGrants()}"
+            "Fire TV закрыл доступ GlassOS к ADB (${e.stage}). Новые обновления Fire OS блокируют приложениям доступ к " +
+                "ADB телевизора. ${computerGrants()}"
         else
-            "The TV closed the ADB connection (${e.stage}). Turn debugging off and on and try again, or run the grants " +
-                "from a computer (README: Manual grants)."
+            "Телевизор закрыл подключение ADB (${e.stage}). Выключите и включите отладку или предоставьте разрешения " +
+                "с компьютера (README: Manual grants)."
         // On Fire TV the same block, refused another way; the class name tells reports which way this build refuses.
         else -> if (fireTv)
-            "This Fire TV refused GlassOS on its ADB (${e.javaClass.simpleName}: ${e.message}). Recent Fire OS updates " +
-                "block apps from using the TV's own ADB. ${computerGrants()}"
+            "Fire TV отклонил подключение GlassOS к ADB (${e.javaClass.simpleName}: ${e.message}). Новые обновления Fire OS " +
+                "блокируют приложениям доступ к ADB телевизора. ${computerGrants()}"
         else
-            "ADB refused the connection (${e.javaClass.simpleName}: ${e.message}). Turn debugging off and on and " +
-                "try again, or run the grants from a computer (README: Manual grants)."
+            "ADB отклонил подключение (${e.javaClass.simpleName}: ${e.message}). Выключите и включите отладку и " +
+                "повторите попытку или предоставьте разрешения с компьютера (README: Manual grants)."
     }
 
     // ---------- Home app (Android TV and Google TV) ----------
 
-    /** How the next "Make Home" press tries: the system's own ways first, then ADB. */
+    /** How the next "Выбрать" press tries: the system's own ways first, then ADB. */
     private var homeTries = 0
 
     private fun homeStep() {
-        title.text = "Make GlassOS your home screen"
+        title.text = "GlassOS RU как главный экран"
         val box = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; clipChildren = false; clipToPadding = false }
         val status = text("", 15f, 0xD9FFFFFF.toInt()).apply { gravity = Gravity.CENTER_HORIZONTAL }
         homeStatus = status
         homeTries = 0
         box.addView(status, LinearLayout.LayoutParams(-1, -2))
         body.addView(box, LayoutParams(-1, -2, Gravity.CENTER_VERTICAL))
-        if (!single) navButton("Back") { back() }
-        val make = navButton("Make Home", primary = true) { makeHome(status) }
-        navButton(if (single) "Close" else continueLabel()) { next() }
+        if (!single) navButton("Назад") { back() }
+        val make = navButton("Выбрать", primary = true) { makeHome(status) }
+        navButton(if (single) "Закрыть" else continueLabel()) { next() }
         refreshHome()
         make.requestFocus()
     }
@@ -655,18 +721,18 @@ class SetupView(private val home: HomeScreen) : FrameLayout(home.ctx) {
     private fun refreshHome() {
         val status = homeStatus ?: return
         if (Platform.isDefaultHome(context)) {
-            subtitle.text = "Done: Home opens GlassOS."
-            status.text = "✓  GlassOS is the default home app. The Home button opens it straight away, with no watcher running."
+            subtitle.text = "Готово: кнопка «Домой» открывает GlassOS RU."
+            status.text = "✓  GlassOS RU выбран главным экраном. Кнопка «Домой» открывает его напрямую."
             status.setTextColor(0xFF7CE38B.toInt())
         } else if (homeTries > 0) {
-            subtitle.text = "Home still opens the TV's own home screen."
-            status.text = "Choose Make Home again to try another way. If none works, this TV keeps its own home app, and " +
-                "GlassOS comes back after Home on its own (needs Usage access and Display over other apps)."
+            subtitle.text = "Кнопка «Домой» пока открывает штатный главный экран."
+            status.text = "Нажмите «Выбрать» ещё раз, чтобы попробовать другой способ. Если телевизор сохраняет штатный главный экран, " +
+                "GlassOS RU будет возвращаться поверх него. Нужны доступ к статистике использования и показ поверх приложений."
             status.setTextColor(0xD9FFFFFF.toInt())
         } else {
-            subtitle.text = "So the Home button opens GlassOS straight away."
-            status.text = "Choose Make Home, then pick GlassOS (choose Always if asked). If your TV does not let you change " +
-                "its home app, GlassOS comes back after Home on its own (needs Usage access and Display over other apps)."
+            subtitle.text = "Чтобы кнопка «Домой» сразу открывала GlassOS RU."
+            status.text = "Нажмите «Выбрать», затем выберите GlassOS RU и «Всегда», если появится запрос. Если телевизор не позволяет изменить " +
+                "главный экран, GlassOS RU будет возвращаться поверх него. Нужны доступ к статистике использования и показ поверх приложений."
             status.setTextColor(0xD9FFFFFF.toInt())
         }
     }
@@ -690,12 +756,12 @@ class SetupView(private val home: HomeScreen) : FrameLayout(home.ctx) {
             if (i != null) try {
                 if (act == null) i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
                 context.startActivity(i)
-                Toast.makeText(context, "Choose GlassOS as the home app", Toast.LENGTH_LONG).show()
+                Toast.makeText(context, "Выберите GlassOS RU главным экраном", Toast.LENGTH_LONG).show()
                 return
             } catch (e: Throwable) { }
             if (Platform.homeChooserAvailable(context)) try {
                 context.startActivity(Platform.homeChooserIntent().addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
-                Toast.makeText(context, "Choose GlassOS, then Always", Toast.LENGTH_LONG).show()
+                Toast.makeText(context, "Выберите GlassOS RU, затем «Всегда»", Toast.LENGTH_LONG).show()
                 return
             } catch (e: Throwable) { }
         }
@@ -705,20 +771,20 @@ class SetupView(private val home: HomeScreen) : FrameLayout(home.ctx) {
     /** `cmd package set-home-activity` over the TV's own ADB, for builds whose settings will not change the home app. */
     private fun setHomeOverAdb(status: TextView) {
         if (Build.VERSION.SDK_INT < 24) {
-            status.text = "This Android version cannot change the home app this way. GlassOS comes back after Home on its own."
+            status.text = "Эта версия Android не позволяет изменить главный экран таким способом. GlassOS RU будет возвращаться поверх штатного экрана."
             return
         }
         if (granting) return
         granting = true
         val id = ++attempt
-        status.text = "Setting the home app over the TV's ADB…"
+        status.text = "Выбор главного экрана через ADB телевизора…"
         Thread {
             val msg: String = try {
                 AdbClient.connect(context, onPrompt = {
-                    ui.post { if (id == attempt) status.text = "Choose Allow on the TV's prompt (tick Always allow)." }
+                    ui.post { if (id == attempt) status.text = "В запросе на телевизоре выберите «Разрешить» и отметьте «Всегда разрешать»." }
                 }).use { adb -> Grants.setHome(context) { adb.shell(it) } }
                 if (Platform.isDefaultHome(context)) "" else
-                    "This TV keeps its own home app. GlassOS comes back after Home on its own instead (needs Usage access and Display over other apps)."
+                    "Телевизор сохраняет штатный главный экран. GlassOS RU будет возвращаться поверх него. Нужны доступ к статистике использования и показ поверх приложений."
             } catch (e: Throwable) { adbError(e) }
             ui.post {
                 granting = false
@@ -731,36 +797,36 @@ class SetupView(private val home: HomeScreen) : FrameLayout(home.ctx) {
     }
 
     private fun doneStep() {
-        title.text = "You are all set"
-        subtitle.text = "Press Menu any time for Control Center. Hold OK on an app to move it.\nAdd a profile photo in Control Center > GlassOS."
+        title.text = "Всё готово"
+        subtitle.text = "Кнопка «Меню» открывает центр управления. Удерживайте OK на приложении, чтобы переместить его.\nФото профиля можно выбрать в настройках GlassOS RU."
         val av = AvatarPreview(context, dpi(110f))
         val f = Profile.photoFile(context)
         if (f.exists()) av.bitmap = android.graphics.BitmapFactory.decodeFile(f.path)
         val box = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
         box.addView(av, LinearLayout.LayoutParams(dpi(110f), dpi(110f)))
         box.addView(TextView(context).apply {
-            text = prefs.name.ifEmpty { "Welcome" }; textSize = 24f; typeface = Fonts.medium; setTextColor(Color.WHITE); gravity = Gravity.CENTER
+            text = prefs.name.ifEmpty { "Добро пожаловать" }; textSize = 24f; typeface = Fonts.medium; setTextColor(Color.WHITE); gravity = Gravity.CENTER
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dpi(12f) })
         body.addView(box, LayoutParams(-1, -2, Gravity.CENTER))
-        navButton("Back") { back() }
-        navButton("Start", primary = true) { finish() }.requestFocus()
+        navButton("Назад") { back() }
+        navButton("Открыть", primary = true) { finish() }.requestFocus()
     }
 
     private fun aboutStep() {
-        title.text = "About GlassOS"
-        subtitle.text = "Version ${BuildConfig.VERSION_NAME}. Free software under the GNU GPL v3. Inspired by tvOS."
+        title.text = "О GlassOS RU"
+        subtitle.text = "Версия ${BuildConfig.VERSION_NAME}. GlassOS — Abhishek Kaisar. Русификация и архив — Khvtn, 06.12.2026. Лицензия GNU GPL v3."
         val box = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
         box.addView(ImageView(context).apply { setImageResource(R.drawable.tmdb_logo); scaleType = ImageView.ScaleType.FIT_CENTER },
             LinearLayout.LayoutParams(dpi(150f), dpi(44f)))
-        box.addView(text("This product uses the TMDB API but is not endorsed or certified by TMDB.", 15f).apply { gravity = Gravity.CENTER },
+        box.addView(text("Приложение использует API TMDB, но не одобрено и не сертифицировано TMDB.", 15f).apply { gravity = Gravity.CENTER },
             LinearLayout.LayoutParams(-1, -2).apply { topMargin = dpi(12f) })
-        box.addView(text("Top Shelf: ${HeroRepo.sourceLabel(prefs.topShelf)}. Titles and images come from TMDB; streaming availability from TMDB's watch provider data (JustWatch).", 14f, 0xB3FFFFFF.toInt()).apply { gravity = Gravity.CENTER },
+        box.addView(text("Витрина: ${HeroRepo.sourceLabel(prefs.topShelf)}. Названия и изображения — TMDB; доступность в сервисах — данные TMDB / JustWatch.", 14f, 0xB3FFFFFF.toInt()).apply { gravity = Gravity.CENTER },
             LinearLayout.LayoutParams(-1, -2).apply { topMargin = dpi(12f) })
-        box.addView(text("Not affiliated with or endorsed by Google, Amazon or Apple. Android TV and Google TV are trademarks of Google LLC; " +
-            "Fire TV is a trademark of Amazon.com, Inc.", 13f, 0x99FFFFFF.toInt()).apply { gravity = Gravity.CENTER },
+        box.addView(text("Не связано с Google, Amazon или Apple и не одобрено ими. Android TV и Google TV — товарные знаки Google LLC; " +
+            "Fire TV — товарный знак Amazon.com, Inc.", 13f, 0x99FFFFFF.toInt()).apply { gravity = Gravity.CENTER },
             LinearLayout.LayoutParams(-1, -2).apply { topMargin = dpi(12f) })
         body.addView(box, LayoutParams(-1, -2, Gravity.CENTER))
-        navButton("Close", primary = true) { close() }.requestFocus()
+        navButton("Закрыть", primary = true) { close() }.requestFocus()
     }
 
     // ---------- Small views ----------
@@ -832,8 +898,10 @@ class SetupView(private val home: HomeScreen) : FrameLayout(home.ctx) {
  * On-screen keyboard for the D-pad: letters (with Shift), optionally digits, space, delete and clear. Each key
  * turns white with dark text when focused, like the other glass buttons.
  */
-class Keyboard(ctx: Context, digits: Boolean, private val capitalise: Boolean = true, private val onKey: (String) -> Unit) : LinearLayout(ctx) {
+class Keyboard(ctx: Context, private val digits: Boolean, private val capitalise: Boolean = true, private val onKey: (String) -> Unit) : LinearLayout(ctx) {
     private var shift = capitalise
+    private var russian = !digits
+    private var downTarget: View? = null
     private val letterKeys = ArrayList<Key>()
     private val rows = ArrayList<List<Key>>()
 
@@ -841,13 +909,27 @@ class Keyboard(ctx: Context, digits: Boolean, private val capitalise: Boolean = 
         orientation = VERTICAL
         clipChildren = false
         clipToPadding = false
+        buildKeys()
+    }
+
+    private fun buildKeys() {
+        removeAllViews()
+        letterKeys.clear()
+        rows.clear()
         val lines = ArrayList<List<String>>()
-        lines.add("abcdefghijklm".map { it.toString() })
-        lines.add("nopqrstuvwxyz".map { it.toString() })
+        val letters = if (russian) listOf("йцукенгшщзхъ", "фывапролджэ", "ячсмитьбюё")
+            else listOf("abcdefghijklm", "nopqrstuvwxyz")
+        lines.addAll(letters.map { line -> line.map { it.toString() } })
         lines.add(if (digits) "1234567890-_.".map { it.toString() } else "1234567890-.'".map { it.toString() })
         for (l in lines) addRow(l.map { k -> Key(context, k, 1).also { if (k[0].isLetter()) letterKeys.add(it) } })
-        addRow(listOf(Key(context, SHIFT, 2), Key(context, " ", 5, "space"), Key(context, DEL, 3, "delete"), Key(context, CLEAR, 3, "clear")))
+        val controls = arrayListOf(Key(context, SHIFT, 2))
+        if (!digits) controls.add(Key(context, LANGUAGE, 2, if (russian) "ABC" else "АБВ"))
+        controls.add(Key(context, " ", if (digits) 5 else 3, "пробел"))
+        controls.add(Key(context, DEL, 3, "стереть"))
+        controls.add(Key(context, CLEAR, 3, "очистить"))
+        addRow(controls)
         updateCase()
+        downTarget?.let { downTo(it) }
     }
 
     private fun addRow(keys: List<Key>) {
@@ -864,6 +946,12 @@ class Keyboard(ctx: Context, digits: Boolean, private val capitalise: Boolean = 
     private fun press(k: Key) {
         when (k.value) {
             SHIFT -> { shift = !shift; updateCase(); return }
+            LANGUAGE -> {
+                russian = !russian
+                buildKeys()
+                rows.last().firstOrNull { it.value == LANGUAGE }?.requestFocus()
+                return
+            }
             else -> onKey(if (k.value.length == 1 && k.value[0].isLetter() && shift) k.value.uppercase() else k.value)
         }
         if (shift && k.value.length == 1 && k.value[0].isLetter()) { shift = false; updateCase() }
@@ -875,18 +963,22 @@ class Keyboard(ctx: Context, digits: Boolean, private val capitalise: Boolean = 
     fun firstKey(): View? = rows.firstOrNull()?.firstOrNull()
 
     /** Down from the last row moves to [v] (the Continue button). */
-    fun downTo(v: View) { rows.lastOrNull()?.forEach { it.nextFocusDownId = v.id }; v.nextFocusUpId = rows.last()[1].id }
+    fun downTo(v: View) {
+        downTarget = v
+        rows.lastOrNull()?.forEach { it.nextFocusDownId = v.id }
+        v.nextFocusUpId = rows.last()[1].id
+    }
 
     class Key(ctx: Context, val value: String, units: Int, display: String? = null) : View(ctx) {
         val w = ctx.dpi(KEY * units + GAP * (units - 1))
-        var label = display ?: if (value == SHIFT) "shift" else value
-            set(v) { field = v; invalidate() }
+        var label = display ?: if (value == SHIFT) "⇧" else value
+            set(v) { field = v; contentDescription = v; invalidate() }
         var onClick: (() -> Unit)? = null
         private val focus = FocusAnim(this, 1.12f) { invalidate() }
         private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
         private val rect = RectF()
         private val t = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Fonts.medium; textAlign = Paint.Align.CENTER }
-        init { isFocusable = true; isClickable = true; setOnClickListener { onClick?.invoke() } }
+        init { contentDescription = label; isFocusable = true; isClickable = true; setOnClickListener { onClick?.invoke() } }
         override fun onFocusChanged(gained: Boolean, direction: Int, previous: Rect?) {
             super.onFocusChanged(gained, direction, previous); focus.set(gained)
         }
@@ -905,6 +997,7 @@ class Keyboard(ctx: Context, digits: Boolean, private val capitalise: Boolean = 
         const val SHIFT = "\u0001shift"
         const val DEL = "\u0001del"
         const val CLEAR = "\u0001clear"
+        private const val LANGUAGE = "\u0001language"
         private const val KEY = 36f
         private const val GAP = 5f
     }

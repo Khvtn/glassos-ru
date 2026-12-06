@@ -1,3 +1,4 @@
+// GlassOS RU: modified by Khvtn, 2026-12-06. Original GlassOS: Abhishek Kaisar; GPL-3.0.
 package io.github.abhishekkaisar.glassos
 
 import android.app.AppOpsManager
@@ -175,7 +176,7 @@ class HomeWatcher : Service() {
     private fun notification(): Notification {
         val b = if (Build.VERSION.SDK_INT >= 26) {
             val nm = getSystemService(NotificationManager::class.java)
-            nm.createNotificationChannel(NotificationChannel(CHANNEL, "Home watcher", NotificationManager.IMPORTANCE_MIN).apply {
+            nm.createNotificationChannel(NotificationChannel(CHANNEL, "Возврат на главный экран", NotificationManager.IMPORTANCE_MIN).apply {
                 setSound(null, null); setShowBadge(false)
             })
             Notification.Builder(this, CHANNEL)
@@ -183,7 +184,7 @@ class HomeWatcher : Service() {
             @Suppress("DEPRECATION")
             Notification.Builder(this).setPriority(Notification.PRIORITY_MIN).setSound(null)
         }
-        return b.setSmallIcon(R.mipmap.ic_launcher).setContentTitle("GlassOS").setOngoing(true).build()
+        return b.setSmallIcon(R.mipmap.ic_launcher).setContentTitle("GlassOS RU").setOngoing(true).build()
     }
 
     companion object {

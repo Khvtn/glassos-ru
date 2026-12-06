@@ -1,3 +1,4 @@
+// GlassOS RU: modified by Khvtn, 2026-12-06. Original GlassOS: Abhishek Kaisar; GPL-3.0.
 package io.github.abhishekkaisar.glassos
 
 import android.Manifest
@@ -185,7 +186,7 @@ class HomeScreen(val ctx: Context, private val host: HomeHost, seed: HomeScreen?
             leftX = sw * 60f / 1920f
             topY = sh * 30f / 1080f
             onOpen = { openSlide(it) }
-            openLabel = { s -> s.pkg?.let { p -> HomeShare.apps?.firstOrNull { it.pkg == p }?.label }?.let { "Open in $it" } ?: "Not on your apps" }
+            openLabel = { s -> s.pkg?.let { p -> HomeShare.apps?.firstOrNull { it.pkg == p }?.label }?.let { "Открыть в $it" } ?: "Нет подходящего приложения" }
             onFocusDown = { focusDock() }
         }
         root.addView(hero, FrameLayout.LayoutParams(-1, -1))
@@ -237,7 +238,7 @@ class HomeScreen(val ctx: Context, private val host: HomeHost, seed: HomeScreen?
         })
 
         hint = TextView(ctx).apply {
-            text = "Edit top row: press OK to pick up an app, Left or Right to move it, Menu to remove it, Back when done"
+            text = "OK — выбрать · ← → — переместить · Меню — убрать с полки · Назад — готово"
             textSize = 15f
             typeface = Fonts.regular
             setTextColor(0xE6FFFFFF.toInt())
@@ -258,7 +259,7 @@ class HomeScreen(val ctx: Context, private val host: HomeHost, seed: HomeScreen?
             setPadding(ctx.dpi(18f), 0, ctx.dpi(18f), 0)
         }
         movePill.addView(TextView(ctx).apply {
-            text = "Arrows to move · OK to drop · Menu for options · Back to cancel"
+            text = "Стрелки — переместить · OK — поставить · Меню — действия · Назад — отменить"
             textSize = 14f
             typeface = Fonts.regular
             setTextColor(0xF2FFFFFF.toInt())
@@ -362,7 +363,7 @@ class HomeScreen(val ctx: Context, private val host: HomeHost, seed: HomeScreen?
         if (s.kind != Slide.TITLE) return
         val pkg = s.pkg
         if (pkg == null || HomeShare.apps?.any { it.pkg == pkg } == false) {
-            Toast.makeText(ctx, "None of your apps streams this title here", Toast.LENGTH_SHORT).show()
+            Toast.makeText(ctx, "Этот фильм или сериал недоступен в установленных приложениях", Toast.LENGTH_SHORT).show()
             return
         }
         val url = s.url
@@ -398,7 +399,7 @@ class HomeScreen(val ctx: Context, private val host: HomeHost, seed: HomeScreen?
         if (ri == null || (perm != null && ctx.checkCallingOrSelfPermission(perm) != PackageManager.PERMISSION_GRANTED)) {
             val grid = Platform.settingsIntent(ctx)
             if (grid.resolveActivity(ctx.packageManager) == null) {
-                Toast.makeText(ctx, "Not available on this TV", Toast.LENGTH_SHORT).show()
+                Toast.makeText(ctx, "Недоступно на этом телевизоре", Toast.LENGTH_SHORT).show()
                 return
             }
             if (hint != null) Toast.makeText(ctx, hint, Toast.LENGTH_LONG).show()
@@ -431,7 +432,7 @@ class HomeScreen(val ctx: Context, private val host: HomeHost, seed: HomeScreen?
         prefs.replaceHome = on
         HomeWatcher.sync(ctx)
         if (on && !HomeWatcher.hasAccess(ctx)) {
-            Toast.makeText(ctx, "Needs usage access: adb shell appops set ${ctx.packageName} GET_USAGE_STATS allow", Toast.LENGTH_LONG).show()
+            Toast.makeText(ctx, "Нужен доступ к статистике использования: adb shell appops set ${ctx.packageName} GET_USAGE_STATS allow", Toast.LENGTH_LONG).show()
         }
     }
 
@@ -602,12 +603,13 @@ class HomeScreen(val ctx: Context, private val host: HomeHost, seed: HomeScreen?
     fun takeApps() { HomeShare.apps?.let { applyApps(it) } }
 
     private fun applyApps(list: List<AppEntry>) {
-        apps = list
+        apps = list.filter { it.pkg != Archive.PKG } + if (prefs.showArchive) listOf(Archive.entry()) else emptyList()
         val visible = visibleApps()
         val shown = visible.map { it.pkg }.toSet()
-        val wanted = prefs.dock ?: AppRepo.defaultDock(visible)
+        val dockApps = visible.filter { it.pkg != Archive.PKG }
+        val wanted = prefs.dock ?: AppRepo.defaultDock(dockApps)
         val dock = ArrayList(wanted.filter { it in shown }.distinct().take(COLS))
-        if (dock.isEmpty()) dock.addAll(AppRepo.defaultDock(visible))
+        if (dock.isEmpty()) dock.addAll(AppRepo.defaultDock(dockApps.ifEmpty { visible }))
         val drawer = AppRepo.arrange(visible.filter { it.pkg !in dock }, prefs.order).map { it.pkg }
         // Same apps in the same places (Fire OS sends package broadcasts that change nothing shown): refresh the
         // tiles' art and labels in place. Rebuilding would remove the focused tile and focus it again.
@@ -666,7 +668,9 @@ class HomeScreen(val ctx: Context, private val host: HomeHost, seed: HomeScreen?
         t.tag = row
         // Read the tile's app at click time: a move swaps apps between tiles in place.
         t.onClick = { val a = t.app; if (!editMode && a != null) launch(a.pkg, t) }
-        t.onLongPress = { if (!editMode) startMove(t) }
+        t.onLongPress = { if (!editMode) {
+            if (t.app?.pkg == Archive.PKG) openArchive() else startMove(t)
+        } }
         t.quietFocus = { !byKey() }
         return t
     }
@@ -725,7 +729,7 @@ class HomeScreen(val ctx: Context, private val host: HomeHost, seed: HomeScreen?
             height = rowTop(rows.size) + rowH + ctx.dpi(120f)
         }
         if (editMode) dockTiles.forEach { it.setJiggle(true) }
-        if (settings.isOpen || appMenu.isOpen) return
+        if (settings.isOpen || appMenu.isOpen || setup.isOpen) return
         val target = rows.flatten().firstOrNull { it.app?.pkg == keep }
         val cur = focused()
         when {
@@ -737,10 +741,11 @@ class HomeScreen(val ctx: Context, private val host: HomeHost, seed: HomeScreen?
     }
 
     fun launch(pkg: String, from: View?) {
+        if (pkg == Archive.PKG) { openArchive(); return }
         val pm = ctx.packageManager
         val i = pm.getLeanbackLaunchIntentForPackage(pkg) ?: pm.getLaunchIntentForPackage(pkg)
         if (i == null) {
-            Toast.makeText(ctx, "Cannot open this app", Toast.LENGTH_SHORT).show()
+            Toast.makeText(ctx, "Не удалось открыть приложение", Toast.LENGTH_SHORT).show()
             return
         }
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -753,27 +758,27 @@ class HomeScreen(val ctx: Context, private val host: HomeHost, seed: HomeScreen?
             val opts = from?.let { ActivityOptions.makeScaleUpAnimation(it, 0, 0, it.width, it.height).toBundle() }
             ctx.startActivity(i, opts)
         } catch (e: Exception) {
-            Toast.makeText(ctx, "Cannot open this app", Toast.LENGTH_SHORT).show()
+            Toast.makeText(ctx, "Не удалось открыть приложение", Toast.LENGTH_SHORT).show()
         }
     }
 
     fun toggleDock(pkg: String) {
         if (pkg in dockPkgs) {
             if (dockPkgs.size <= 1) {
-                Toast.makeText(ctx, "The top row needs at least one app", Toast.LENGTH_SHORT).show()
+                Toast.makeText(ctx, "Оставьте хотя бы одно приложение на полке", Toast.LENGTH_SHORT).show()
                 return
             }
             dockPkgs.remove(pkg)
             returnToDrawer(pkg)
-            Toast.makeText(ctx, "Removed from the top row", Toast.LENGTH_SHORT).show()
+            Toast.makeText(ctx, "Убрано с полки", Toast.LENGTH_SHORT).show()
         } else {
             if (dockPkgs.size >= COLS) {
-                Toast.makeText(ctx, "The top row holds $COLS apps. Remove one first.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(ctx, "На полке помещается $COLS приложений. Сначала уберите одно.", Toast.LENGTH_SHORT).show()
                 return
             }
             dockPkgs.add(pkg)
             if (drawerPkgs.remove(pkg) && prefs.order != null) saveOrder()
-            Toast.makeText(ctx, "Added to the top row", Toast.LENGTH_SHORT).show()
+            Toast.makeText(ctx, "Добавлено на полку", Toast.LENGTH_SHORT).show()
         }
         saveDock()
         rebuildGrid(pkg)
@@ -785,8 +790,9 @@ class HomeScreen(val ctx: Context, private val host: HomeHost, seed: HomeScreen?
 
     /** Leaves [pkg] out of the drawer and the top row (Settings > Hidden apps shows it again). */
     fun hideApp(pkg: String) {
-        if (pkg in dockPkgs && dockPkgs.size <= 1) {
-            Toast.makeText(ctx, "The top row needs at least one app", Toast.LENGTH_SHORT).show()
+        if (pkg == Archive.PKG) return
+        if (!prefs.showArchive && visibleApps().count { it.pkg != Archive.PKG } <= 1) {
+            Toast.makeText(ctx, "Оставьте хотя бы одно приложение на полке", Toast.LENGTH_SHORT).show()
             return
         }
         val flat = dockPkgs + drawerPkgs
@@ -795,8 +801,9 @@ class HomeScreen(val ctx: Context, private val host: HomeHost, seed: HomeScreen?
         prefs.hidden = prefs.hidden + pkg
         if (dockPkgs.remove(pkg)) saveDock()
         drawerPkgs.remove(pkg)
-        rebuildGrid(next)
-        Toast.makeText(ctx, "Hidden. Settings > Hidden apps shows it again.", Toast.LENGTH_LONG).show()
+        applyApps(apps)
+        tileOf(next)?.requestFocus()
+        Toast.makeText(ctx, "Перемещено в архив. Приложение можно открыть из папки «Архив».", Toast.LENGTH_LONG).show()
         syncOther()
     }
 
@@ -890,7 +897,7 @@ class HomeScreen(val ctx: Context, private val host: HomeHost, seed: HomeScreen?
             KeyEvent.KEYCODE_DPAD_RIGHT -> shift(if (inDock) d else w, i + 1)
             KeyEvent.KEYCODE_DPAD_DOWN -> when {
                 inDock && d.size > 1 -> { d.removeAt(i); w.add(minOf(i, w.size), pkg); true }
-                inDock -> { Toast.makeText(ctx, "The top row needs at least one app", Toast.LENGTH_SHORT).show(); false }
+                inDock -> { Toast.makeText(ctx, "Оставьте хотя бы одно приложение на полке", Toast.LENGTH_SHORT).show(); false }
                 i / COLS < (w.size - 1) / COLS -> shift(w, minOf(i + COLS, w.size - 1))
                 else -> false
             }
@@ -936,8 +943,8 @@ class HomeScreen(val ctx: Context, private val host: HomeHost, seed: HomeScreen?
         blockHome(true)
         movePill.visibility = View.INVISIBLE
         appMenu.open(app.label, listOf(
-            (if (onShelf) "Remove from top row" else "Add to top row") to { dropMove(); toggleDock(pkg) },
-            "Hide app" to { dropMove(); hideApp(pkg) }
+            (if (onShelf) "Убрать с полки" else "Добавить на полку") to { dropMove(); toggleDock(pkg) },
+            "В архив" to { dropMove(); hideApp(pkg) }
         )) {
             blockHome(false)
             if (movingPkg != null) {
@@ -957,6 +964,18 @@ class HomeScreen(val ctx: Context, private val host: HomeHost, seed: HomeScreen?
 
     /** Re-reads the saved dock (changed on the other home screen). */
     fun reloadDock() { if (apps.isNotEmpty()) applyApps(apps) }
+
+    fun openArchive() {
+        if (ctx is Activity) openSetup(SetupView.Step.ARCHIVE, single = true)
+        else host.startApp(Intent(ctx, MainActivity::class.java)
+            .putExtra(Archive.EXTRA_OPEN, true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), ctx.packageName, null)
+    }
+
+    /** Rebuilds both homes after archiving, restoring, or changing the folder's visibility. */
+    fun archiveChanged() {
+        reloadDock()
+        syncOther()
+    }
 
     // ---------- Overlays and modes ----------
 
@@ -1220,10 +1239,10 @@ class HomeScreen(val ctx: Context, private val host: HomeHost, seed: HomeScreen?
 
     fun onBack() {
         when {
+            appMenu.isOpen -> appMenu.close()
             setup.isOpen -> setup.back()
             cc.isOpen -> cc.back()
             settings.isOpen -> settings.close()
-            appMenu.isOpen -> appMenu.close()
             movingPkg != null -> cancelMove()
             editMode -> exitEdit()
             currentRow > 0 -> focusDock()
@@ -1233,6 +1252,10 @@ class HomeScreen(val ctx: Context, private val host: HomeHost, seed: HomeScreen?
 
     /** Home pressed again while this home is shown: like tvOS, close what is open and keep focus. */
     fun onHomeAgain(fromWatcher: Boolean) {
+        if (setup.isArchiveOpen) {
+            if (appMenu.isOpen) appMenu.close()
+            setup.closeArchive()
+        }
         if (setup.isOpen) return
         if (fromWatcher && !settings.isOpen && !cc.isOpen && !editMode && movingPkg == null && !appMenu.isOpen) {
             if (focused() == null) focusDock()
