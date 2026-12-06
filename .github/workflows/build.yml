@@ -38,7 +38,8 @@ jobs:
           mv "$RUNNER_TEMP/glassos-cli/cmdline-tools" "$ANDROID_HOME/cmdline-tools/glassos-19"
           CLI="$ANDROID_HOME/cmdline-tools/glassos-19/bin"
           printf 'y\n%.0s' {1..100} | "$CLI/sdkmanager" --sdk_root="$ANDROID_HOME" --licenses > /dev/null
-          "$CLI/sdkmanager" --sdk_root="$ANDROID_HOME" "emulator" "system-images;android-31;android-tv;x86"
+          "$CLI/sdkmanager" --sdk_root="$ANDROID_HOME" "platform-tools" "emulator" "system-images;android-31;android-tv;x86"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           echo no | "$CLI/avdmanager" create avd --force --name glassos-smoke --package "system-images;android-31;android-tv;x86"
       - name: Test Russian UI and archive on Android TV
         timeout-minutes: 12
