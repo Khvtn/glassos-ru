@@ -12,6 +12,8 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      ANDROID_AVD_HOME: ${{ runner.temp }}/glassos-avd
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -40,17 +42,21 @@ jobs:
           printf 'y\n%.0s' {1..100} | "$CLI/sdkmanager" --sdk_root="$ANDROID_HOME" --licenses > /dev/null
           "$CLI/sdkmanager" --sdk_root="$ANDROID_HOME" "platform-tools" "emulator" "system-images;android-31;android-tv;x86"
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
-          echo no | "$CLI/avdmanager" create avd --force --name glassos-smoke --package "system-images;android-31;android-tv;x86"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$CLI/avdmanager" create avd --force --name glassos-smoke --path "$ANDROID_AVD_HOME/glassos-smoke.avd" --package "system-images;android-31;android-tv;x86"
+          test -f "$ANDROID_AVD_HOME/glassos-smoke.ini"
       - name: Test Russian UI and archive on Android TV
         timeout-minutes: 12
         run: |
           "$ANDROID_HOME/emulator/emulator" -avd glassos-smoke -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect > emulator.log 2>&1 &
-          adb wait-for-device
+          EMULATOR_PID=$!
+          trap 'kill "$EMULATOR_PID" 2>/dev/null || true' EXIT
+          timeout 120 adb wait-for-device || { cat emulator.log; exit 1; }
           for attempt in $(seq 1 120); do
             if [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1" ]; then break; fi
             sleep 2
           done
-          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1"
+          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1" || { cat emulator.log; exit 1; }
           adb shell input keyevent 82
           curl --fail --location --output /tmp/GlassOS-upstream.apk https://github.com/AbhishekKaisar/glassos-tv/releases/download/v1.0.2-beta/GlassOS-v1.0.2-beta.apk
           "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --print-certs /tmp/GlassOS-upstream.apk | grep -qi aa6897ab6e008ceb7d6f30f718f85f8477e737048816f90c5d4839087048ace7
