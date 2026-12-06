@@ -31,8 +31,15 @@ jobs:
         run: sudo chmod 666 /dev/kvm
       - name: Install Android TV emulator
         run: |
-          sdkmanager "emulator" "system-images;android-31;android-tv;x86"
-          echo no | avdmanager create avd --force --name glassos-smoke --package "system-images;android-31;android-tv;x86"
+          curl --fail --location --output "$RUNNER_TEMP/glassos-cli.zip" https://dl.google.com/android/repository/commandlinetools-linux-13114758_latest.zip
+          echo "5fdcc763663eefb86a5b8879697aa6088b041e70  $RUNNER_TEMP/glassos-cli.zip" | sha1sum --check
+          unzip -q "$RUNNER_TEMP/glassos-cli.zip" -d "$RUNNER_TEMP/glassos-cli"
+          mkdir -p "$ANDROID_HOME/cmdline-tools"
+          mv "$RUNNER_TEMP/glassos-cli/cmdline-tools" "$ANDROID_HOME/cmdline-tools/glassos-19"
+          CLI="$ANDROID_HOME/cmdline-tools/glassos-19/bin"
+          printf 'y\n%.0s' {1..100} | "$CLI/sdkmanager" --sdk_root="$ANDROID_HOME" --licenses > /dev/null
+          "$CLI/sdkmanager" --sdk_root="$ANDROID_HOME" "emulator" "system-images;android-31;android-tv;x86"
+          echo no | "$CLI/avdmanager" create avd --force --name glassos-smoke --package "system-images;android-31;android-tv;x86"
       - name: Test Russian UI and archive on Android TV
         timeout-minutes: 12
         run: |
